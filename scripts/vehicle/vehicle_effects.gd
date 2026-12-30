@@ -5,6 +5,8 @@ extends Node3D
 var _steam: CPUParticles3D
 var _smoke: CPUParticles3D
 var _dirt: CPUParticles3D
+var _tire_smoke: CPUParticles3D
+var _spray: CPUParticles3D
 var _dirt_from := SurfaceMap.Kind.ASPHALT
 @onready var _vehicle: Vehicle = get_parent()
 
@@ -21,9 +23,23 @@ func _ready() -> void:
 	_dirt.direction = Vector3(0, 0.55, 1)
 	_dirt.spread = 28.0
 	_dirt.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_tire_smoke = _emitter(Color(0.75, 0.75, 0.77, 0.1), 0.9, 40)
+	_tire_smoke.lifetime = 1.4
+	_tire_smoke.scale_amount_max = 1.8
+	_tire_smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_spray = _emitter(Color(0.62, 0.66, 0.72, 0.055), 2.2, 44)
+	_spray.lifetime = 0.55
+	_spray.direction = Vector3(0, 0.5, 1)
+	_spray.spread = 24.0
+	_spray.gravity = Vector3(0, -3.0, 0)
+	_spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	await _vehicle.ready
 	_dirt.position = Vector3(0, 0.1, _vehicle.config.rear_axle_z + 0.2)
 	_dirt.emission_box_extents = Vector3(_vehicle.config.track_width * 0.5, 0.03, 0.05)
+	for low: CPUParticles3D in [_tire_smoke, _spray]:
+		low.position = _dirt.position
+		low.emission_box_extents = _dirt.emission_box_extents
+	_vehicle.impact.connect(_on_impact)
 	_steam.position = _vehicle.model.steam_point
 	_smoke.position = _vehicle.model.exhaust_point
 
@@ -56,14 +72,7 @@ func _emitter(color: Color, speed: float, amount: int) -> CPUParticles3D:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.vertex_color_use_as_albedo = true
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	var puff := GradientTexture2D.new()
-	puff.fill = GradientTexture2D.FILL_RADIAL
-	puff.fill_from = Vector2(0.5, 0.5)
-	puff.fill_to = Vector2(1.0, 0.5)
-	puff.gradient = Gradient.new()
-	puff.gradient.set_color(0, Color.WHITE)
-	puff.gradient.set_color(1, Color(1, 1, 1, 0))
-	mat.albedo_texture = puff
+	mat.albedo_texture = Effects.puff()
 	quad.material = mat
 	node.mesh = quad
 	add_child(node)
@@ -95,6 +104,29 @@ func _update_dirt() -> void:
 		_dirt.gravity = Vector3(0, -4.0 if grass else 0.3, 0)
 
 
+## Smoke of sliding tires on a dry road, spray on a wet one.
+func _update_tires() -> void:
+	var slip := 0.0
+	var hard := 0
+	for wheel in _vehicle.wheels:
+		if wheel.grounded and not SurfaceMap.is_loose(wheel.surface):
+			slip = maxf(slip, wheel.slip_speed)
+			hard += 1
+	_tire_smoke.emitting = slip > 4.0 and SurfaceMap.wetness < 0.35
+	_spray.emitting = hard > 1 and SurfaceMap.wetness > 0.4 and _vehicle.linear_velocity.length() > 7.0
+
+
+func _on_impact(delta: float) -> void:
+	if delta < 1.5:
+		return
+	var side := _vehicle.global_basis.inverse() * _vehicle.last_push.normalized() * Vector3(1, 0, 1)
+	var at := _vehicle.to_global(Vector3(-side.x * 0.85, 0.55, -side.z * 2.0))
+	Effects.burst(&"dust", at)
+	Effects.burst(&"sparks", at)
+	if delta > 4.0:
+		Effects.burst(&"shards", at)
+
+
 func is_steaming() -> bool:
 	return _steam.emitting
 
@@ -105,6 +137,7 @@ func is_smoking() -> bool:
 
 func _physics_process(_dt: float) -> void:
 	_update_dirt()
+	_update_tires()
 	var state := _vehicle.condition
 	var temperature := state.cooling.temperature
 	var leaking := state.health(&"radiator") < 30.0 and temperature > 80.0 and state.fluid(&"coolant").level > 0.0

@@ -30,9 +30,7 @@ var house_models: HouseModels
 var standing: Array[Vector3] = []  ## things on the pavements: x, radius, z
 var city := City.new()
 var _rng := RandomNumberGenerator.new()
-var _asphalt: StandardMaterial3D
-var _concrete: StandardMaterial3D
-var _pavement: StandardMaterial3D
+var _concrete: ShaderMaterial
 var _ground := Surfaces.ground()
 var _hedges: Array[Transform3D] = []
 var _window_glow: Array[StandardMaterial3D] = []
@@ -44,10 +42,7 @@ var _statics: StaticBody3D
 
 func _ready() -> void:
 	_rng.seed = 1300
-	_asphalt = Surfaces.make(&"asphalt")
-	_asphalt.vertex_color_use_as_albedo = true  # wheel tracks and dusty edges
-	_concrete = Surfaces.make(&"concrete")
-	_pavement = Surfaces.make(&"pavement", Color(0.8, 0.84, 0.88))
+	_concrete = Surfaces.street(&"concrete")
 	_statics = StaticBody3D.new()
 	_statics.name = "Statics"
 	_statics.collision_layer = Layers.WORLD
@@ -55,7 +50,6 @@ func _ready() -> void:
 	add_child(_statics)
 	climate = Climate.new()
 	climate.name = "Climate"
-	climate.wet_materials = [_asphalt, _concrete, _pavement]
 	climate.wet_ground = _ground
 	add_child(climate)
 	_build_ground()
@@ -102,11 +96,24 @@ func _ready() -> void:
 	greenery.name = "Greenery"
 	greenery.surfaces = surfaces
 	add_child(greenery)
+	Imposters.build(self)
+	var mirror := PlanarMirror.new()
+	mirror.name = "PlanarMirror"
+	mirror.world = self
+	add_child(mirror)
+	var effects := Effects.new()
+	effects.name = "Effects"
+	add_child(effects)
+	var ambience := Ambience.new()
+	ambience.name = "Ambience"
+	ambience.world = self
+	add_child(ambience)
 	climate.add_roof(Vector3(0, 1.8, -22), Vector3(12.7, 3.6, 10.7))
 	climate.add_roof(Vector3(SHOP_X, 1.8, -22), Vector3(12.6, 3.6, 9.6))
 	climate.add_roof(Vector3(DEALER_X, 2.2, -27), Vector3(16.8, 4.4, 9.8))
 	climate.add_roof(Vector3(STATION_X, 4.45, -15), Vector3(12, 0.7, 8))
 	climate.add_roof(Vector3(283, 4.45, -110), Vector3(8, 0.7, 12))
+	climate.in_closed_room = func(at: Vector3) -> bool: return garage.is_inside(at) and not garage.door_open
 	climate.lamps_changed.connect(_switch_lamps)
 	_switch_lamps(climate.lamps_on)
 
@@ -163,7 +170,7 @@ func _build_ground() -> void:
 
 	var grass := MeshBuilder.new()
 	grass.patch(func(u: float, v: float) -> Vector3: return Vector3((u - 0.5) * 2.0 * City.SHORE, -0.02, (v - 0.5) * 2.0 * City.SHORE), 10, 10)
-	grass.instance(_ground, self, "Grass")
+	PlanarMirror.lay(grass.instance(_ground, self, "Grass"))
 	for side: float in [-1.0, 1.0]:
 		add_solid(Vector3(2, 30, 2 * HALF), Vector3(side * (HALF - 5), 15, 0))
 		add_solid(Vector3(2 * HALF, 30, 2), Vector3(0, 15, side * (HALF - 5)))
@@ -202,10 +209,10 @@ func _build_roads() -> void:
 	for street in StreetPlan.streets:
 		_stamp(_line(street.point(street.from), street.point(street.to)), street.width, SurfaceMap.Kind.ASPHALT)
 
-	road.instance(_asphalt, self, "Roads")
-	paint.instance(_white, self, "RoadMarkings")
-	yellow.instance(MeshBuilder.material(Color(0.78, 0.52, 0.06), 0.8), self, "YellowLines")
-	gravel.instance(Surfaces.make(&"gravel"), self, "GravelTrack")
+	PlanarMirror.lay(road.instance(Surfaces.street(&"asphalt"), self, "Roads"))  # its colours are wheel tracks and dusty edges
+	PlanarMirror.lay(paint.instance(_white, self, "RoadMarkings"))
+	PlanarMirror.lay(yellow.instance(MeshBuilder.material(Color(0.78, 0.52, 0.06), 0.8), self, "YellowLines"))
+	PlanarMirror.lay(gravel.instance(Surfaces.make(&"gravel"), self, "GravelTrack"))
 
 
 static func loop_points() -> PackedVector2Array:
@@ -328,8 +335,8 @@ func _build_sidewalks() -> void:
 		walk.box(Vector3(middle.x, 0.05, middle.y), Vector3(area.size.x, 0.14, area.size.y))
 		add_solid(Vector3(area.size.x, 0.14, area.size.y), Vector3(middle.x, 0.05, middle.y))
 		sidewalks.append(area)
-	walk.instance(_pavement, self, "Sidewalks")
-	kerb.instance(Surfaces.make(&"concrete", Color(1.25, 1.25, 1.22)), self, "Kerbs")
+	PlanarMirror.lay(walk.instance(Surfaces.street(&"pavement", Color(0.8, 0.84, 0.88)), self, "Sidewalks"))
+	PlanarMirror.lay(kerb.instance(Surfaces.street(&"concrete", Color(1.25, 1.25, 1.22)), self, "Kerbs"))
 
 
 ## `side` tells on which side of its road it lies; the kerb goes to the other edge.
@@ -378,7 +385,7 @@ func _build_proving_ground() -> void:
 	slab.quad(o + p[2], o + p[3], o + p[5], o + p[4])
 	slab.quad(o + p[0], o + p[2], o + p[4], o + p[0])
 	slab.quad(o + p[1], o + p[5], o + p[3], o + p[1])
-	slab.instance(_concrete, self, "ProvingGround")
+	PlanarMirror.lay(slab.instance(_concrete, self, "ProvingGround"))
 	# Concrete blocks along the far edge
 	for i in 12:
 		var at := Vector3(PAD.position.x + 8.0 + i * 9.4, 0, PAD.end.y - 0.8)
@@ -421,7 +428,7 @@ func _build_businesses() -> void:
 			Rect2(DEALER_X - 21, -35.5, 42, 31), Rect2(6.5, -21.5, 17, 11), Rect2(-18, -21.5, 11.5, 11)]:  # the last two: parking beside the garage
 		_flat(slab, area.get_center(), area.size, 0.003)
 		surfaces.stamp_rect(area.get_center(), area.size, SurfaceMap.Kind.CONCRETE)
-	slab.instance(_concrete, self, "Forecourts")
+	PlanarMirror.lay(slab.instance(_concrete, self, "Forecourts"))
 	for data: Array in [["CITY FUEL", 160, Vector3(STATION_X, 0, -15), 0.0], ["HIGHWAY FUEL", 185, Vector3(283, 0, -110), PI * 0.5]]:
 		var station := FuelStation.new()
 		station.brand = data[0]
@@ -658,10 +665,7 @@ func _build_trees() -> void:
 		node.shape = shape
 		node.position = Vector3(p.x, 1.5, p.y)
 		_statics.add_child(node)
-	var near := Greenery.leafy_tree(1.0)
-	var far := Greenery.leafy_tree(0.22)
-	for i in near.size():
-		Greenery.scatter(self, near[i], places, far[i])
+	Greenery.scatter(self, Greenery.leafy_tree(1.0), places, null, Imposters.Kind.BROADLEAF)
 
 
 func _build_lamps() -> void:
@@ -685,8 +689,8 @@ func _build_lamps() -> void:
 			var foot := street.point(s, side * (street.curb + 0.75))
 			_lamp(pole, heads, Vector3(foot.x, 0, foot.y), Vector3(0, 0, -side) if street.along_x else Vector3(-side, 0, 0))
 			side = -side
-	pole.instance(MeshBuilder.material(Color(0.25, 0.27, 0.28), 0.5, 0.6), self, "StreetLamps")
-	heads.instance(lamp_glow, self, "LampGlass")
+	pole.instance_cells(MeshBuilder.material(Color(0.25, 0.27, 0.28), 0.5, 0.6), self, "StreetLamps")
+	heads.instance_cells(lamp_glow, self, "LampGlass", 140.0)
 	for station in stations:
 		for x: float in [-3.0, 3.0]:
 			var light := OmniLight3D.new()

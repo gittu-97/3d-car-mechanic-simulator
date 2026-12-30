@@ -36,7 +36,7 @@ func _ready() -> void:
 	_sign("BROADWAY MOTORS", Vector3(0, 3.7, h.z + 0.17), 0.75)
 	var tiles := MeshBuilder.new()
 	tiles.quad(Vector3(-h.x, 0.012, -h.z), Vector3(h.x, 0.012, -h.z), Vector3(h.x, 0.012, h.z), Vector3(-h.x, 0.012, h.z))
-	tiles.instance(Surfaces.make(&"concrete", Color(0.8, 0.8, 0.79), true, 0.0, 0.45, 0.2), self, "Floor")
+	PlanarMirror.lay(tiles.instance(Surfaces.street(&"concrete", Color(0.8, 0.8, 0.79), false, 1.0, 0.45, 0.2), self, "Floor"))
 	_solid(wood, Vector3(0, 0.5, -1.6), Vector3(3.2, 1.0, 0.8))
 	dark.box(Vector3(0.7, 1.2, -1.6), Vector3(0.5, 0.34, 0.05))
 	dark.box(Vector3(0.7, 1.02, -1.6), Vector3(0.16, 0.05, 0.16))

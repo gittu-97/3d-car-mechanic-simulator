@@ -29,7 +29,7 @@ var _yaw := 0.0
 var _height := 0.12
 var _shift := 0.0
 var _tick := randi() % 12
-var _far := false
+var _rest := 1  ## ticks from one pose to the next, more in the distance
 var _ground := 0.12
 var _way := Pedestrians.Way.FREE
 var _alarm := 0.0  ## how long the danger has been in sight
@@ -117,10 +117,11 @@ func _physics_process(dt: float) -> void:
 	if state != State.DOWN:
 		rotation.y = lerp_angle(rotation.y, _yaw, 1.0 - exp(-8.0 * dt))
 	if _tick % 12 == 0:
-		_far = people.distance_to_player(self) > 45.0
+		var away := people.distance_to_player(self)
+		_rest = 1 if away < 9.0 else (2 if away < 25.0 else (4 if away < 60.0 else 8))
 		model.umbrella.visible = Climate.rain > 0.12 and state != State.DOWN
-	if state != State.DOWN and (not _far or _tick % 4 == 0):
-		model.move(flat, dt * (4.0 if _far else 1.0))
+	if state != State.DOWN and _tick % _rest == 0:
+		model.move(flat, dt * _rest)
 
 
 func _step_to(target: Vector3, dt: float, quickness: float) -> void:

@@ -8,6 +8,7 @@ uniform sampler2D soil : source_color, filter_linear_mipmap_anisotropic, repeat_
 uniform sampler2D soil_bumps : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float wet = 0.0;
+global uniform sampler2D sky_light : filter_linear_mipmap;
 
 varying vec3 place;
 
@@ -35,4 +36,6 @@ void fragment() {
 	NORMAL_MAP_DEPTH = mix(1.0, 0.3, smoothstep(10.0, 60.0, away));
 	ROUGHNESS = mix(0.95, 0.6, wet);
 	SPECULAR = 0.25;
+	AO = mix(0.58, 1.0, texture(sky_light, at / 884.0 + 0.5).r);
+	AO_LIGHT_AFFECT = 0.12;
 }

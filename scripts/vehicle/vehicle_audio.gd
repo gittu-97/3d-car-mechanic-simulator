@@ -16,6 +16,7 @@ func _ready() -> void:
 	_add_loop(&"skid", SoundBank.skid())
 	_add_loop(&"roll", SoundBank.rumble())
 	_add_loop(&"horn", SoundBank.horn())
+	_add_loop(&"spray", SoundBank.hiss())
 	for key: StringName in [&"clunk", &"crash", &"tick", &"gear", &"shutdown"]:
 		_add(key, SoundBank.one_shot(key))
 	await _vehicle.ready
@@ -89,6 +90,7 @@ func _physics_process(_dt: float) -> void:
 	_loop(&"skid", 0.0 if loose else clampf(skid / 8.0, 0.0, 0.6), 0.9 + clampf(skid / 40.0, 0.0, 0.3))
 	_loop(&"roll", clampf(speed / 40.0, 0.0, 0.5) * (1.8 if loose else 1.0), 0.6 + speed / 50.0)
 	_loop(&"horn", 0.6 if _vehicle.horn else 0.0)
+	_loop(&"spray", 0.0 if loose else clampf(speed / 30.0, 0.0, 0.7) * smoothstep(0.25, 0.8, SurfaceMap.wetness), 0.8 + speed / 80.0)
 	if _vehicle.indicator_lit() != _last_blink:
 		_last_blink = _vehicle.indicator_lit()
 		_shot(&"tick", 0.25)

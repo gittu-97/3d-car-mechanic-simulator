@@ -8,11 +8,14 @@ uniform sampler2DArray walls : source_color, repeat_enable, filter_linear_mipmap
 uniform sampler2DArray relief : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float night = 0.0;
 uniform float wet = 0.0;
+global uniform sampler2D sky_light : filter_linear_mipmap;
 
 const float SHOP = 10.0;  // from this layer on: ground floors
 
 varying flat float layer;
 varying flat float house;
+varying vec3 place;
+varying vec3 facing;
 
 float hash(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -23,6 +26,8 @@ float hash(vec3 p) {
 void vertex() {
 	layer = UV2.x;
 	house = UV2.y;
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	facing = NORMAL;
 	TANGENT = normalize(cross(vec3(0.0, 1.0, 0.0), NORMAL));
 	BINORMAL = vec3(0.0, 1.0, 0.0);
 }
@@ -144,4 +149,9 @@ void fragment() {
 		ALBEDO = mix(ALBEDO, COLOR.rgb, glass * 0.55);
 	}
 	EMISSION = shine * glass;
+	// The light of the sky that the other houses leave over, worked out beforehand for three heights
+	vec3 sky = texture(sky_light, (place.xz + facing.xz * 2.0) / 884.0 + 0.5).rgb;
+	float open = place.y < 15.0 ? mix(sky.r, sky.g, clamp(place.y / 15.0, 0.0, 1.0)) : mix(mix(sky.g, sky.b, clamp((place.y - 15.0) / 30.0, 0.0, 1.0)), 1.0, clamp((place.y - 45.0) / 60.0, 0.0, 1.0));
+	AO = mix(0.58, 1.0, open);
+	AO_LIGHT_AFFECT = 0.12;
 }

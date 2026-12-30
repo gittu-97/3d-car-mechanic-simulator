@@ -3,6 +3,7 @@ extends RefCounted
 ## Synthesises every sound effect once and caches it. No audio files needed.
 
 const RATE := 22050
+const BIRDS := 6  ## different songs
 static var _cache: Dictionary[String, AudioStreamWAV] = {}
 
 
@@ -66,6 +67,76 @@ static func horn() -> AudioStreamWAV:
 		for i in samples.size():
 			var t := float(i) / RATE
 			samples[i] = signf(sin(TAU * 400.0 * t)) * 0.25 + signf(sin(TAU * 500.0 * t)) * 0.25)
+
+
+## Many cars far away: low noise that swells and fades.
+static func city_hum() -> AudioStreamWAV:
+	return _cached("hum", 6.0, true, func(samples: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+		var a := 0.0
+		var b := 0.0
+		var c := 0.0
+		for i in samples.size():
+			var round := TAU * i / samples.size()
+			a = lerpf(a, rng.randf_range(-1, 1), 0.05)
+			b = lerpf(b, a, 0.03)
+			c = lerpf(c, a, 0.2)
+			samples[i] = (b * 14.0 * (0.8 + 0.2 * sin(round * 2.0)) + c * 0.8 * (0.5 + 0.5 * sin(round * 3.0 + 1.0))) * _seam(i, samples.size()))
+
+
+static func wind() -> AudioStreamWAV:
+	return _cached("wind", 5.0, true, func(samples: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+		var low := 0.0
+		var band := 0.0
+		for i in samples.size():
+			var round := TAU * i / samples.size()
+			var gust := 0.55 + 0.3 * sin(round) + 0.15 * sin(round * 3.0 + 2.0)
+			var pull := 0.06 + 0.05 * gust
+			band += pull * low
+			low += pull * (rng.randf_range(-1, 1) - band - 0.35 * low)
+			samples[i] = band * 0.9 * gust * _seam(i, samples.size()))
+
+
+static func crickets() -> AudioStreamWAV:
+	return _cached("crickets", 3.0, true, func(samples: PackedFloat32Array, _rng: RandomNumberGenerator) -> void:
+		for one: Vector3 in [Vector3(4300, 0.5, 1.0), Vector3(4650, 0.6, 0.6), Vector3(3900, 0.75, 0.45)]:  # tone, seconds between calls, loudness
+			for i in samples.size():
+				var t := float(i) / RATE
+				var call := fposmod(t + one.z, one.y)
+				if call < 0.16:
+					var pulse := absf(sin(call * PI / 0.032))
+					samples[i] += sin(TAU * one.x * t) * pulse * pulse * sin(call / 0.16 * PI) * one.z * 0.4)
+
+
+## Water thrown up by tires.
+static func hiss() -> AudioStreamWAV:
+	return _cached("hiss", 1.2, true, func(samples: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+		var low := 0.0
+		for i in samples.size():
+			var white := rng.randf_range(-1, 1)
+			low = lerpf(low, white, 0.3)
+			samples[i] = (white - low) * 0.5 + low * 0.25)
+
+
+## A few short whistles that glide up and down.
+static func bird(index: int) -> AudioStreamWAV:
+	return _cached("bird%d" % index, 0.9, false, func(samples: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+		var notes := rng.randi_range(2, 5)
+		var base := rng.randf_range(2300.0, 4200.0)
+		var bend := rng.randf_range(-900.0, 900.0)
+		var trill := rng.randf_range(0.0, 260.0)
+		var length := 0.8 / notes
+		for note in notes:
+			var phase := 0.0
+			var high := base * rng.randf_range(0.92, 1.08)
+			for i in int(length * 0.75 * RATE):
+				var u := i / (length * 0.75 * RATE)
+				phase += TAU * (high + bend * u + trill * sin(u * 40.0)) / RATE
+				samples[int(note * length * RATE) + i] = sin(phase) * sin(u * PI) * 0.6)
+
+
+## Fades both ends of a loop of noise a little, so that it does not click.
+static func _seam(i: int, count: int) -> float:
+	return minf(1.0, minf(i, count - 1 - i) / 300.0)
 
 
 static func one_shot(key: StringName) -> AudioStreamWAV:

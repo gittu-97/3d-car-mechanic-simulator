@@ -128,6 +128,7 @@ func _limit_textures() -> void:
 			var material := mesh.get_active_material(i) as BaseMaterial3D
 			if material == null:
 				continue
+			Surfaces.skin(material)
 			for slot in BaseMaterial3D.TEXTURE_MAX:
 				var texture := material.get_texture(slot)
 				if texture == null or maxi(texture.get_width(), texture.get_height()) <= TEXTURE_LIMIT:

@@ -31,7 +31,8 @@ func _ready() -> void:
 		_scaffold(data[0], data[1])
 	_things_on_pavements()
 	_pond()
-	_near.instance(MeshBuilder.painted(0.55), self, "StreetThings").visibility_range_end = 400.0
+	for part in _near.instance_cells(MeshBuilder.painted(0.55), self, "StreetThings"):
+		part.visibility_range_end = 230.0
 	_far.instance(WorkshopProps.painted(&"wood", 0.8), self, "Scaffolds")
 	_glow.instance(world.lamp_glow, self, "Globes")
 	_green.instance(_green_glow, self, "SubwayGlobes")
@@ -93,10 +94,7 @@ func _things_on_pavements() -> void:
 				else:
 					_hydrant(at, yaw)
 	trees = places.size()
-	var near := Greenery.leafy_tree(0.5)
-	var far := Greenery.leafy_tree(0.22)
-	for i in near.size():
-		Greenery.scatter(self, near[i], places, far[i])
+	Greenery.scatter(self, Greenery.leafy_tree(0.5), places, null, Imposters.Kind.STREET)
 
 
 func _letter_box(at: Vector2, yaw: float) -> void:
@@ -309,7 +307,9 @@ func _pond() -> void:
 		var yaw := atan2(-way.z, way.x)
 		stones.tinted(Color(0.42, 0.4, 0.37) * _rng.randf_range(0.8, 1.15)).rounded((a + b) * 0.5 + Vector3(0, 0.14, 0), Vector3(way.length() + 0.12, 0.62, 0.7), 0.16, Basis(Vector3.UP, yaw + _rng.randf_range(-0.05, 0.05)), 2)
 		world.add_solid(Vector3(way.length(), 0.9, 0.6), (a + b) * 0.5 + Vector3(0, 0.2, 0), yaw)
-	water.instance(world.city.water_material, self, "Pond").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var still: ShaderMaterial = world.city.water_material.duplicate()
+	still.set_shader_parameter(&"mirrors", 1.0)
+	PlanarMirror.lay(water.instance(still, self, "Pond")).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stones.instance(WorkshopProps.painted(&"concrete", 0.95), self, "PondStones")
 	for k in 6:
 		var at: Vector3 = edge.call(k * 5, 2.6)

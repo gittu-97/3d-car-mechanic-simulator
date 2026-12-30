@@ -27,7 +27,7 @@ func _ready() -> void:
 		camera.near = 0.06
 		camera.far = 260.0
 		camera.fov = [11.5, 15.0][i]
-		camera.cull_mask = 1  # without grass and small things
+		camera.cull_mask = 1 | PlanarMirror.GROUND_LAYER | Climate.SUN_LAYER  # without grass and small things
 		camera.environment = climate.mirror_environment
 		camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		view.add_child(camera)

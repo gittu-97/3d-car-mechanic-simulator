@@ -128,6 +128,8 @@ scrolls. All of this except Start and Esc can be changed under Controls in the p
 | `tools/build_city.py`, `build_city.gd` | Draw the wall pictures and pack them; nothing is downloaded |
 | `scripts/world/house_models.gd`, `assets/houses/` | Houses of the suburb from model files: colours, collision, night windows |
 | `scripts/world/climate.gd`, `sky.gdshader` | Clock, sun and moon, weather, wet roads, street lamp switching |
+| `scripts/world/planar_mirror.gd`, `motion_blur.gd`, `color_grade.gd`, `imposters.gd`, `effects.gd`, `ambience.gd` | Mirror, blur, look, distant trees, particle pool, sounds of the surroundings |
+| `tests/bake/`, `tests/benchmark.tscn` | Makes the baked pictures; measures the frame rate at fixed places |
 | `scripts/world/street_furniture.gd`, `greenery.gd` | Signs, crossings, benches, hydrants; grass, bushes, conifers |
 | `scripts/traffic/road_network.gd`, `traffic_signals.gd` | Lanes, turns and right of way; traffic lights |
 | `scripts/traffic/traffic.gd`, `traffic_car.gd`, `car_shell.gd` | Cars driven by the computer, and their baked bodies |
@@ -474,6 +476,63 @@ Pictures: `docs/city_before_after.jpg`; more with `tests/screenshots.tscn -- --o
 
 The menu is a scene of its own and `scenes/main.tscn` still loads the save by itself, so tests and review renders start the game directly.
 "Start over" in the pause menu goes straight into the new game, not back to the menu.
+
+## Graphics effects and speed: complete
+
+What was asked for, and how it is done. "Before" means it was already in the game.
+
+| Wish | In the game |
+|---|---|
+| Procedural noise | Before: ground, clouds. New: one shared noise breaks up the repetition of roads, pavements and floors |
+| Normal, roughness maps, ambient occlusion | Before: about 20 surfaces, SSAO on high. New: also for all trims of the buildings, and the baked light of the city below |
+| HDRI sky | Three HDR cloud pictures (clear, cloudy, rain), worked out by `tests/bake`, lit anew for every hour. A photographed sky would stand still, so it does not fit day, night and weather |
+| Soft shadows | Sun shadows get softer with distance from what throws them (high). One soft shadow from the garage lamp |
+| Planar reflection | `planar_mirror.gd`: one mirror for the ground. Runs only on high, at half size, near the pond, in the garage and dealership, or on wet roads |
+| Subsurface scattering | Skin of the mechanic, townspeople and drivers |
+| Particles | Before: rain, steam, smoke, dirt. New: sparks, dust and splinters in crashes, tire smoke, spray, splashes, leaves in the park, dust in the garage air |
+| Volumetric light | Haze with beams of the sun and lamps (high) |
+| Motion blur | `motion_blur.gd` as a compositor effect; the cabin of the own car stays sharp. High only, switch in the pause menu |
+| Colour grade | `color_grade.gd`: a colour table, and saturation by hour and weather |
+| Frustum culling | The engine does it. New: grass, trees and street things are split into cells, so that it has something to leave out |
+| Occlusion culling | The houses had occluders, but the project setting was off. It is on now, and the garage walls, roof and door hide the city too |
+| Draw call batching | Before: MultiMesh for plants and props. New: all trims of the buildings share one material |
+| Billboard imposters | Trees beyond 75 m are pictures from eight sides, with normals (`imposters.gd`) |
+| Light baking | `assets/city/sky_light.res`: how much sky every spot of the streets and walls sees |
+| Object pooling | Before: traffic and people. New: particle bursts (`effects.gd`) |
+| Mesh quantization | Meshes made in code (city, plants, furniture) are stored compressed. The model files of props and cars are not |
+| Trim sheets | `assets/city/trims*.res`: eight strips for plaster, mouldings, boards, steel, sheet metal, coping, felt and canvas |
+| Tree shaking | `tools/unused_assets.gd` finds files that nothing uses; `-- --write` leaves them out of the export (4 files, 2.8 MB) |
+| Audio synthesis | Before: all sounds. New: hum of the city, wind, birds, crickets, wet tires, echo in the garage |
+| Procedural generation | Before: the city. New: trim sheet, clouds, tree pictures and baked light are made from it by `tests/bake` |
+
+Not done, with the reason:
+
+- Godot's own lightmaps: they need a scene made in the editor and a sun that stands still. Here the world is built at the start and the
+  sun moves, so only the light of the sky is baked.
+- Tree shaking of the engine itself needs a self-compiled Godot.
+
+After changes to buildings run `tests/bake/bake.tscn -- skylight`, after changes to trees `-- imposters` (`suite_graphics` checks the first).
+Low and medium graphics go without mirror, haze, motion blur and soft sun shadows.
+
+Measured with `tests/benchmark.tscn` on 31 December (Ryzen 5 3600XT, RX 6600 XT, 1920x1080, high), old and new version in turn, two runs each.
+Aim: 60 fps everywhere and no lower average than before.
+
+| Place | before, fps | after, fps |
+|---|---|---|
+| Average of 18 still views | 118 to 121 | 148 to 155 |
+| Garage, door shut | 119 to 121 | 96 to 99 |
+| Outside the garage | 108 to 110 | 126 to 160 |
+| Broadway | 106 | 161 to 164 |
+| Broadway in the rain | 100 to 104 | 94 to 104 |
+| Crossing at night in the rain | 123 to 132 | 81 to 142 |
+| Avenue at night | 101 to 107 | 176 to 178 |
+| Drive through the streets | 101 to 102 | 133 to 137 |
+| Drive, slowest 1% of frames | 62 to 65 | 35 to 36 |
+
+The garage and rain pay for mirror and lamp shadow. The slowest frames of the drive became slower. Draw calls fell by about 40%.
+Video memory rose from 1341 to 1556 MB, the start takes 0.5 s longer. Not measured on the laptop with Intel graphics.
+All 101 suites passed.
+Pictures: `docs/graphics_before_after.jpg` (left before, right after).
 
 ## Pending
 

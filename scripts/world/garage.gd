@@ -25,6 +25,7 @@ var _door_zone: Area3D
 var _door_handle: Interactable
 var _tween: Tween
 var _body: StaticBody3D
+var _door_shade: OccluderInstance3D  ## hides what is outside while the door is shut
 
 
 func _ready() -> void:
@@ -34,6 +35,7 @@ func _ready() -> void:
 	add_child(_body)
 	_build_shell()
 	_build_furniture()
+	_calm_shadows()
 	_build_door()
 
 
@@ -83,8 +85,10 @@ func set_door_open(value: bool) -> bool:
 	_tween = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_tween.tween_property(_door_visual, "scale:y", 0.07 if value else 1.0, 1.4).set_trans(Tween.TRANS_SINE)
 	if value:
+		_door_shade.visible = false
 		_tween.tween_callback(_door_shape.set_deferred.bind("disabled", true))
 	else:
+		_tween.tween_callback(_door_shade.show)
 		_door_shape.set_deferred("disabled", false)
 	return true
 
@@ -133,7 +137,7 @@ func _build_shell() -> void:
 	roof.instance(Surfaces.make(&"sheet", Color(0.42, 0.45, 0.48), true, 0.3), self, "Roof")
 	var floor_slab := MeshBuilder.new()
 	floor_slab.quad(Vector3(-h.x, 0.004, -h.z), Vector3(h.x, 0.004, -h.z), Vector3(h.x, 0.004, h.z + 0.13), Vector3(-h.x, 0.004, h.z + 0.13))
-	floor_slab.instance(Surfaces.make(&"garagefloor"), self, "Floor")
+	PlanarMirror.lay(floor_slab.instance(Surfaces.street(&"garagefloor", Color.WHITE, false, 0.5, 0.8), self, "Floor"))
 	_build_details()
 	var stripes := MeshBuilder.new()
 	for x: float in [-0.95, 2.15]:
@@ -146,9 +150,55 @@ func _build_shell() -> void:
 		var light := OmniLight3D.new()
 		light.position = Vector3(0, SIZE.y - 0.5, z)
 		light.omni_range = 9.0
-		light.light_energy = 1.6
+		light.light_energy = 0.95
 		light.light_color = Color(0.95, 0.97, 1.0)
 		add_child(light)
+	# The lamps shine to all sides, which would cost six pictures for shadows each. One beam downwards needs a single one.
+	var down := SpotLight3D.new()
+	down.name = "SoftShadow"
+	down.position = Vector3(0.3, SIZE.y - 0.12, -0.3)
+	down.rotation.x = -PI * 0.5
+	down.spot_range = 7.5
+	down.spot_angle = 72.0
+	down.spot_attenuation = 0.8
+	down.spot_angle_attenuation = 0.7
+	down.light_energy = 3.2
+	down.light_color = Color(0.95, 0.97, 1.0)
+	down.light_specular = 0.04
+	down.shadow_enabled = true
+	down.light_size = 0.35
+	down.shadow_blur = 1.5
+	down.distance_fade_enabled = true
+	down.distance_fade_begin = 24.0
+	down.distance_fade_shadow = 14.0
+	down.distance_fade_length = 6.0
+	add_child(down)
+	# Nothing outside is drawn as long as the walls hide it. They reach below the floor for the eye of PlanarMirror.
+	var deep := SIZE.y * 2.0 - 0.1
+	_shade(Vector3(SIZE.x, deep, 0.1), Vector3(0, 0, -h.z))
+	_shade(Vector3(0.1, deep, SIZE.z), Vector3(h.x, 0, 0))
+	_shade(Vector3(0.1, deep, from.x + h.z), Vector3(-h.x, 0, (from.x - h.z) * 0.5))
+	_shade(Vector3(0.1, deep, h.z - to.x), Vector3(-h.x, 0, (to.x + h.z) * 0.5))
+	_shade(Vector3(0.1, from.y + SIZE.y, WINDOW.size.x), Vector3(-h.x, (from.y - SIZE.y) * 0.5, WINDOW.get_center().x))
+	_shade(Vector3(0.1, SIZE.y - to.y, WINDOW.size.x), Vector3(-h.x, (SIZE.y + to.y) * 0.5, WINDOW.get_center().x))
+	for side: float in [-1.0, 1.0]:
+		var pier := (SIZE.x - DOORWAY.x) * 0.5
+		_shade(Vector3(pier, deep, 0.1), Vector3(side * (DOORWAY.x + pier) * 0.5, 0, h.z))
+	_shade(Vector3(DOORWAY.x, SIZE.y - DOORWAY.y, 0.1), Vector3(0, (SIZE.y + DOORWAY.y) * 0.5, h.z))
+	_shade(Vector3(SIZE.x, 0.1, SIZE.z), Vector3(0, SIZE.y + 0.1, 0))
+	_door_shade = _shade(Vector3(DOORWAY.x, DOORWAY.y * 2.0, 0.04), Vector3(0, 0, h.z))
+	Effects.motes(self, Vector3(0, SIZE.y * 0.5, 0), SIZE - Vector3(1.0, 0.6, 1.0))
+	Ambience.echo_in(self, Vector3(0, SIZE.y * 0.5, 0), SIZE)
+
+
+func _shade(size: Vector3, center: Vector3) -> OccluderInstance3D:
+	var box := BoxOccluder3D.new()
+	box.size = size
+	var node := OccluderInstance3D.new()
+	node.occluder = box
+	node.position = center
+	add_child(node)
+	return node
 
 
 ## Everything on the building that is only there to be looked at.
@@ -333,6 +383,19 @@ func _build_furniture() -> void:
 	add_child(couch)
 	wood.instance(Surfaces.make(&"wood"), self, "Workbench")
 	metal.instance(Surfaces.make(&"metal", Color(0.36, 0.4, 0.45), false, 0.5, 0.8), self, "Shelving")
+
+
+## Small things on shelves and boards cast no shadows of their own: nobody sees them, yet the lamp would draw each six times.
+func _calm_shadows() -> void:
+	var big := [&"tool_cart", &"tool_chest", &"drum_blue", &"drum_red", &"drum_plastic", &"tire", &"compressor", &"rack", &"stool", &"ladder", &"hand_truck"].map(Props.mesh)
+	for node in get_children():
+		var mesh: Mesh = null
+		if node is MeshInstance3D:
+			mesh = node.mesh
+		elif node is MultiMeshInstance3D:
+			mesh = node.multimesh.mesh
+		if mesh and mesh.resource_path.begins_with("res://assets/models/") and mesh not in big:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _build_door() -> void:

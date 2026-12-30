@@ -4,6 +4,8 @@ extends RigidBody3D
 ## Inputs come from VehicleDriverInput now; AI drivers can set the same fields later.
 
 signal impact(delta_v: float)
+
+var last_push := Vector3.ZERO  ## change of velocity in the last impact: points away from what was hit
 signal driver_changed(driver: Node)
 signal jack_changed(corner: int)
 
@@ -287,6 +289,7 @@ func _detect_impact() -> void:
 		_ignore_impact_ticks -= 1
 	elif delta > IMPACT_THRESHOLD:
 		DamageSystem.apply_impact(condition, global_basis.inverse() * change)
+		last_push = change
 		impact.emit(delta)
 
 

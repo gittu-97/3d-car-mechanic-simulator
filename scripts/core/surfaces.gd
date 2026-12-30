@@ -5,6 +5,7 @@ extends RefCounted
 ## Textures are projected from three sides, so procedural meshes need no texture coordinates.
 
 const FOLDER := "res://assets/textures/%s"
+const SKIN := ["_head", "skin", "hand"]  ## in the names of materials
 
 ## metres covered by one repeat
 const SCALE := {
@@ -12,6 +13,7 @@ const SCALE := {
 	&"block": 1.6, &"wood": 1.0, &"metal": 1.0, &"shutter": 2.0, &"sheet": 2.0, &"leather": 0.35, &"fabric": 0.3, &"rubber": 0.5, &"bark": 1.3, &"rooftiles": 2.5, &"flakes": 0.2, &"ribs": 0.04,
 }
 
+static var _noise: NoiseTexture2D
 static var _glass: Dictionary[Color, ShaderMaterial] = {}
 
 
@@ -31,6 +33,24 @@ static func make(surface: StringName, tint := Color.WHITE, world := true, metall
 	mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	mat.ao_light_affect = 0.4
 	add_bumps(mat, surface, depth, world)
+	return mat
+
+
+## Ground that lies flat: gets wet and mirrors the street. `polish` lets a dry floor under a roof shine.
+static func street(surface: StringName, tint := Color.WHITE, outside := true, polish := 0.0, roughness := 1.0, depth := 1.0) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/street.gdshader")
+	mat.set_shader_parameter(&"picture", picture(surface))
+	mat.set_shader_parameter(&"bumps", picture(surface + "_n"))
+	mat.set_shader_parameter(&"gloss", picture(surface + "_r"))
+	mat.set_shader_parameter(&"noise", noise())
+	var linear := tint.srgb_to_linear()
+	mat.set_shader_parameter(&"tint", Vector3(linear.r, linear.g, linear.b))
+	mat.set_shader_parameter(&"scale", 1.0 / SCALE[surface])
+	mat.set_shader_parameter(&"outside", 1.0 if outside else 0.0)
+	mat.set_shader_parameter(&"polish", polish)
+	mat.set_shader_parameter(&"roughness", roughness)
+	mat.set_shader_parameter(&"depth", depth)
 	return mat
 
 
@@ -82,14 +102,36 @@ static func ground() -> ShaderMaterial:
 	for surface: String in ["grass", "soil"]:
 		mat.set_shader_parameter(surface, picture(surface))
 		mat.set_shader_parameter(surface + "_bumps", picture(surface + "_n"))
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.012
-	noise.fractal_octaves = 4
+	mat.set_shader_parameter(&"noise", noise())
+	return mat
+
+
+## Soft patches for lawns and streets.
+static func noise() -> NoiseTexture2D:
+	if _noise:
+		return _noise
+	var source := FastNoiseLite.new()
+	source.frequency = 0.012
+	source.fractal_octaves = 4
 	var texture := NoiseTexture2D.new()
 	texture.width = 256
 	texture.height = 256
 	texture.seamless = true
 	texture.generate_mipmaps = true
-	texture.noise = noise
-	mat.set_shader_parameter(&"noise", texture)
-	return mat
+	texture.noise = source
+	_noise = texture
+	return _noise
+
+
+## Lets light through the skin of heads and hands: soft edges of shadows, red where it is thin.
+static func skin(mat: Material) -> bool:
+	var skinned := mat as StandardMaterial3D
+	if skinned == null or not SKIN.any(func(part: String) -> bool: return part in skinned.resource_name.to_lower()):
+		return false
+	skinned.subsurf_scatter_enabled = true
+	skinned.subsurf_scatter_strength = 0.3
+	skinned.subsurf_scatter_skin_mode = true
+	skinned.rim_enabled = true
+	skinned.rim = 0.12
+	skinned.rim_tint = 0.6
+	return true

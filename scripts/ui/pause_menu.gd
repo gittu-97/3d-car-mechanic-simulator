@@ -81,6 +81,9 @@ func _ready() -> void:
 	_toggle(box, "Live mirrors", Settings.live_mirrors, func(on: bool) -> void:
 		Settings.live_mirrors = on
 		Settings.commit())
+	_toggle(box, "Motion blur (high graphics)", Settings.motion_blur, func(on: bool) -> void:
+		Settings.motion_blur = on
+		Settings.commit())
 	_choice(box, "Graphics", ["Low", "Medium", "High"], Settings.graphics, func(index: int) -> void:
 		Settings.graphics = index
 		Settings.commit())

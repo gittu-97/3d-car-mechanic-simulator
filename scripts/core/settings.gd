@@ -15,6 +15,7 @@ var invert_stick := false
 var master_volume := 0.8
 var traffic := 1.0  ## 0..1, how many cars and people are about
 var live_mirrors := true
+var motion_blur := true  ## only with high graphics
 var third_person := false  ## view on foot
 var graphics: int = Graphics.HIGH
 ## Tests turn this off so they never touch the player's own settings file.
@@ -38,6 +39,7 @@ func read() -> void:
 		master_volume = _stored(file, "audio", "master_volume", master_volume)
 		traffic = _stored(file, "world", "traffic", traffic)
 		live_mirrors = _stored(file, "world", "live_mirrors", live_mirrors)
+		motion_blur = _stored(file, "view", "motion_blur", motion_blur)
 		third_person = _stored(file, "view", "third_person", third_person)
 		graphics = clampi(_stored(file, "view", "graphics", graphics), Graphics.LOW, Graphics.HIGH)
 	_apply_audio()
@@ -68,6 +70,7 @@ func commit() -> void:
 	file.set_value("world", "live_mirrors", live_mirrors)
 	file.set_value("view", "third_person", third_person)
 	file.set_value("view", "graphics", graphics)
+	file.set_value("view", "motion_blur", motion_blur)
 	var err := file.save(path)
 	if err != OK:
 		push_warning("Could not save settings: %s" % error_string(err))
@@ -84,6 +87,10 @@ func _apply_graphics() -> void:
 	_applied = graphics
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][graphics], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
+			RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][graphics])
+	RenderingServer.positional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
 			RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][graphics])
+	RenderingServer.sub_surface_scattering_set_quality([RenderingServer.SUB_SURFACE_SCATTERING_QUALITY_DISABLED,
+			RenderingServer.SUB_SURFACE_SCATTERING_QUALITY_LOW, RenderingServer.SUB_SURFACE_SCATTERING_QUALITY_MEDIUM][graphics])
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if graphics < 2 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 45.0, 90.0)
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if graphics == Graphics.LOW else Viewport.MSAA_2X

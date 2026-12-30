@@ -36,6 +36,8 @@ func setup(rng: RandomNumberGenerator, who := &"") -> void:
 	_bones = model.get_node("Skeleton3D")
 	var body := _bones.get_node("Body") as MeshInstance3D
 	body.visibility_range_end = 150.0
+	for i in body.mesh.get_surface_count():
+		Surfaces.skin(body.mesh.surface_get_material(i))
 	if _motions == null:
 		_load_motions()
 	for bone in _fingers:

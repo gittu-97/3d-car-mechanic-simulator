@@ -3062,13 +3062,19 @@ func suite_looks() -> void:
 		var driver := load("res://assets/characters/people/driver_%s.res" % who) as Mesh
 		var box := driver.get_aabb()
 		check(box.end.y < 0.2 and box.position.y > -1.0 and box.size.x < 1.0 and box.has_point(Vector3(0, -0.1, 0)), "driver %s sits with the eyes at the origin" % who)
-	# Trees change to a simpler version with distance, without a gap
+	# Plants change to a simpler version or to a picture with distance, without a gap
 	var near := 0
 	var far := 0
+	var pictures := 0
 	for node: MultiMeshInstance3D in main.world.find_children("*", "MultiMeshInstance3D", true, false):
-		near += int(node.visibility_range_end == Greenery.NEAR_RANGE)
-		far += int(node.visibility_range_begin == Greenery.NEAR_RANGE)
-	check(near > 50 and near == far, "%d groups of plants have a version for the distance" % near)
+		var many := node.multimesh.instance_count
+		if node.name.begins_with("Imposters"):
+			pictures += many
+		elif node.visibility_range_end == Greenery.NEAR_RANGE:
+			near += many
+		elif node.visibility_range_begin == Greenery.NEAR_RANGE:
+			far += many
+	check(pictures > 600 and near == far + pictures, "%d plants nearby, in the distance %d simpler ones and %d pictures" % [near, far, pictures])
 	# Settings
 	var was := Settings.graphics
 	var extras := main.world.get_node("Greenery") as Greenery
@@ -3081,6 +3087,102 @@ func suite_looks() -> void:
 	Settings.graphics = was
 	Settings.changed.emit()
 
+
+
+## What is baked still fits the city, and the costly effects are only on where they are seen
+func suite_graphics() -> void:
+	var climate := main.world.climate
+	var light := load("res://assets/city/sky_light.res") as Texture2D
+	check(light.get_meta(&"city", 0) == main.world.city.fingerprint(), "the baked light belongs to these buildings (else run tests/bake/bake.tscn -- skylight)")
+	var picture := light.get_image()
+	if picture.is_compressed():
+		picture.decompress()
+	var sky_at := func(x: float, z: float) -> float: return picture.get_pixel(int(x) + picture.get_width() / 2, int(z) + picture.get_height() / 2).r
+	check(sky_at.call(-150.0, -120.0) > 0.85 and sky_at.call(170.0, -140.0) < sky_at.call(-150.0, -120.0) - 0.15, "the park sees more sky (%.2f) than Park Avenue (%.2f)" % [sky_at.call(-150.0, -120.0), sky_at.call(170.0, -140.0)])
+	check(ProjectSettings.get_setting("rendering/occlusion_culling/use_occlusion_culling"), "houses hide what is behind them")
+	var hidden := main.world.find_children("*", "OccluderInstance3D", true, false).size()
+	check(hidden > City.footprints.size(), "%d of them, with the walls of the garage" % hidden)
+	# Quantized meshes
+	var small := 0
+	for node: MeshInstance3D in main.world.city.find_children("Walls*", "MeshInstance3D", false, false):
+		small += int((node.mesh as ArrayMesh).surface_get_format(0) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES != 0)
+	check(small > 20, "%d groups of walls are quantized" % small)
+	var strip := CityMesh.strips(Vector2(8.0, 1.0))
+	check(strip.size == Vector2(2, 2) and CityMesh.trim_material() == CityMesh.trim_material(), "trims share one sheet and one material")
+	# Mirror
+	var mirror := main.world.get_node("PlanarMirror") as PlanarMirror
+	var was := Settings.graphics
+	Settings.graphics = Settings.Graphics.HIGH
+	SurfaceMap.wetness = 0.0
+	var street := Vector3(-20, 1.7, 1.5)
+	check(mirror.need(street) == 0.0 and mirror.need(Vector3(0, 1.7, -22)) == 1.0 and mirror.need(Vector3(-150, 1.7, -160)) == 1.0, "a dry street mirrors nothing, the garage and the pond do")
+	SurfaceMap.wetness = 1.0
+	check(mirror.need(street) == 1.0 and mirror.need(street + Vector3(0, 60, 0)) == 0.0, "a wet street does, but not from the air")
+	Settings.graphics = Settings.Graphics.MEDIUM
+	check(mirror.need(street) == 0.0, "medium graphics go without")
+	SurfaceMap.wetness = 0.0
+	var eye := Transform3D(Basis.from_euler(Vector3(-0.3, 0.7, 0)), Vector3(3, 1.7, 5))
+	var below := PlanarMirror.mirrored(eye)
+	var thing := Vector3(1.0, 0.8, 1.0)
+	var seen := below.affine_inverse() * thing
+	var twin := eye.affine_inverse() * (thing * Vector3(1, -1, 1))
+	check(below.basis.determinant() > 0.0 and seen.is_equal_approx(twin * Vector3(-1, 1, 1)), "the eye below the ground sees the mirror image")
+	# Levels and switches
+	main.world.garage.set_door_open(true)
+	await seconds(2.0)  # behind the shut door the sun needs no soft shadows
+	var states := []
+	for level in 3:
+		Settings.graphics = level
+		Settings.changed.emit()
+		states.append([climate._env.volumetric_fog_enabled, climate.blur.enabled, climate._light.light_angular_distance > 0.0])
+	check(states == [[false, false, false], [false, false, false], [true, true, true]], "light beams, motion blur and soft sun shadows come with high graphics")
+	Settings.motion_blur = false
+	Settings.changed.emit()
+	check(not climate.blur.enabled, "motion blur can be switched off")
+	Settings.motion_blur = true
+	check(climate._env.adjustment_color_correction != null and ColorGrade.graded(Color.BLACK).get_luminance() < 0.01 and ColorGrade.graded(Color.WHITE).get_luminance() > 0.98, "the colour grade keeps black and white")
+	check(not climate.mirror_environment.volumetric_fog_enabled and not climate.ground_environment.volumetric_fog_enabled, "mirrors go without haze")
+	var skins := 0
+	for person in main.find_children("*", "MeshInstance3D", true, false):
+		var body := person as MeshInstance3D
+		for i in body.mesh.get_surface_count() if body.mesh and body.name == "Body" else 0:
+			var mat := body.get_active_material(i) as BaseMaterial3D
+			skins += int(mat != null and mat.subsurf_scatter_enabled)
+	check(skins >= 1, "light goes through the skin of %d heads" % skins)
+	# Pool of particle bursts
+	var effects := main.world.get_node("Effects") as Effects
+	var many := effects.get_child_count()
+	for i in 30:
+		Effects.burst(&"sparks", Vector3(i, 1, 0))
+	check(effects.bursts == 30 and effects.get_child_count() == many, "30 bursts use the same %d emitters again" % many)
+	Settings.graphics = Settings.Graphics.LOW
+	Effects.burst(&"sparks", Vector3.ZERO)
+	check(effects.bursts == 30, "low graphics go without")
+	Settings.graphics = was
+	Settings.changed.emit()
+	# In the shut garage the sun only has to reach the window
+	player.place(main.world.garage.player_spot(), car.global_position)
+	main.world.garage.set_door_open(false)
+	await seconds(2.0)
+	check(climate._indoors and climate._light.directional_shadow_max_distance < 30.0 and main.world.garage._door_shade.visible, "the shut garage needs few shadows")
+	main.world.garage.set_door_open(true)
+	await seconds(2.0)
+	check(not climate._indoors and not main.world.garage._door_shade.visible, "with an open door the street is back")
+	# Sounds of the surroundings
+	var ambience := main.world.get_node("Ambience") as Ambience
+	climate.set_hours(12.0)
+	var day := ambience.wanted(Vector3(-150, 1, -120), false)
+	climate.set_hours(23.5)
+	var night := ambience.wanted(Vector3(-150, 1, -120), false)
+	var avenue := ambience.wanted(Vector3(60, 1, 0), false)
+	check(day[&"crickets"] == 0.0 and night[&"crickets"] > 0.05 and avenue[&"hum"] > night[&"hum"], "crickets at night in the park, traffic in the streets")
+	for sound: AudioStreamWAV in [SoundBank.city_hum(), SoundBank.wind(), SoundBank.crickets(), SoundBank.hiss(), SoundBank.bird(0)]:
+		var loudest := 0
+		for i in range(0, sound.data.size(), 2):
+			loudest = maxi(loudest, absi(sound.data.decode_s16(i)))
+		check(loudest > 3000, "a sound reaches %d%% of full level" % (loudest * 100 / 32767))
+	var spray := car.get_node("Effects") as VehicleEffects if car.has_node("Effects") else null
+	check(spray == null or not spray._spray.emitting, "a parked car throws up no water")
 
 func suite_persist_world() -> void:
 	SaveGame.path = "user://test_save_%d.json" % OS.get_process_id()

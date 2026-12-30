@@ -226,10 +226,10 @@ func _begin(area: Rect2, height: float, solid_height := 0.0) -> void:
 	_body.add_child(node)
 	# What stands behind a house need not be drawn
 	var box := BoxOccluder3D.new()
-	box.size = size - Vector3(0.6, 0.3, 0.6)
+	box.size = Vector3(size.x - 0.6, size.y * 2.0 - 0.6, size.z - 0.6)  # also below the ground, for the eye of PlanarMirror
 	var occluder := OccluderInstance3D.new()
 	occluder.occluder = box
-	occluder.position = node.position
+	occluder.position = Vector3(middle.x, 0, middle.y)
 	add_child(occluder)
 
 
@@ -265,11 +265,12 @@ func _is_front(area: Rect2, out: Vector2) -> bool:
 func _flat_roof(area: Rect2, height: float, color := TAR) -> void:
 	var a := area.position
 	var b := area.end
-	_now.trims.quad(Vector3(a.x, height, b.y), Vector3(b.x, height, b.y), Vector3(b.x, height, a.y), Vector3(a.x, height, a.y), color)
+	_now.trims.quad(Vector3(a.x, height, b.y), Vector3(b.x, height, b.y), Vector3(b.x, height, a.y), Vector3(a.x, height, a.y), color, CityMesh.strips(area.size * Vector2(1, 0.25)), CityMesh.Trim.FELT)
 
 
 ## Low wall around a roof.
 func _parapet(area: Rect2, height: float, color: Color, tall := 0.9, thick := 0.3) -> void:
+	_now.trims.trim = CityMesh.Trim.COPING
 	for out: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
 		var middle := _face(area, out) - out * (thick * 0.5 - 0.04)
 		var size := Vector3(_span(area, out) + 0.08, tall, thick) if out.x == 0.0 else Vector3(thick, tall, _span(area, out) + 0.08)
@@ -319,6 +320,8 @@ func _cornice(area: Rect2, out: Vector2, height: float, color: Color, rich: bool
 	var width := _span(area, out)
 	var at := _face(area, out)
 	var turn := Basis(Vector3.UP, atan2(out.x, out.y))
+	_now.trims.trim = CityMesh.Trim.MOULDING
+	_now.near.trim = CityMesh.Trim.PLASTER
 	if not rich:
 		_now.trims.box(_v3(at + out * 0.08, height + 0.2), Vector3(width + 0.16, 0.5, 0.3), color, turn)
 		return
@@ -340,6 +343,8 @@ func _on_the_roof(area: Rect2, height: float, floors: int) -> void:
 		var inner := free.grow(-margin)
 		return Vector2(_rng.randf_range(inner.position.x, inner.end.x), _rng.randf_range(inner.position.y, inner.end.y)) if inner.size.x > 0.2 and inner.size.y > 0.2 else middle
 	var hut: Vector2 = spot.call(1.4)
+	_now.trims.trim = CityMesh.Trim.SHEET
+	_now.near.trim = CityMesh.Trim.STEEL
 	_now.trims.box(_v3(hut, height + 1.35), Vector3(2.6, 2.7, 3.0), Color(0.36, 0.3, 0.26))
 	if floors >= 5 and _rng.randf() < 0.6:
 		_water_tower(_v3(spot.call(1.7), height))
@@ -352,12 +357,14 @@ func _on_the_roof(area: Rect2, height: float, floors: int) -> void:
 func _water_tower(at: Vector3) -> void:
 	var size := _rng.randf_range(0.9, 1.15)
 	var steel := Color(0.12, 0.12, 0.13)
+	_now.trims.trim = CityMesh.Trim.STEEL
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
 			_now.trims.bar(at + Vector3(x * 1.15, 0, z * 1.15) * size, at + Vector3(x, 3.2, z) * size, 0.16, steel)
 		_now.trims.bar(at + Vector3(x * 1.1, 0.6, -1.1) * size, at + Vector3(x, 2.9, 1.0) * size, 0.07, steel)
 		_now.trims.bar(at + Vector3(-1.1, 0.6, x * 1.1) * size, at + Vector3(1.0, 2.9, x) * size, 0.07, steel)
 	var wood := Color(0.3, 0.2, 0.13) * _rng.randf_range(0.8, 1.3)
+	_now.trims.trim = CityMesh.Trim.BOARDS
 	_now.trims.turned([Vector2(0.0, 3.2), Vector2(1.75, 3.2), Vector2(1.7, 6.6)] as Array[Vector2], at * Vector3(1, 1, 1), 14, wood)
 	_now.trims.turned([Vector2(1.9, 6.55), Vector2(0.0, 7.9)] as Array[Vector2], at, 14, Color(0.2, 0.17, 0.15))
 	for y: float in [3.9, 4.8, 5.7]:
@@ -387,11 +394,13 @@ func _shop_front(area: Rect2, out: Vector2, district: District) -> void:
 			var layer := W.SHUTTER if closed else (W.DOOR if k == count / 2 else W.SHOP)
 			_now.walls.wall(_v3(left + right * step * (i + k)), _v3(right * step), TOP, 1.0, 1.0, layer, paint, _house, k)
 		var middle := left + right * step * (i + count * 0.5)
+		_now.trims.trim = CityMesh.Trim.BOARDS
 		_now.trims.box(_v3(middle + out * 0.06, (TOP + GROUND) * 0.5), Vector3(step * count, GROUND - TOP, 0.24), paint * 0.75, turn)
 		if not closed and count > 0:
 			_shop_sign(middle + out * 0.2, out, step * count, paint)
 			if _rng.randf() < 0.5:
 				var cloth := AWNINGS[_rng.randi() % AWNINGS.size()]
+				_now.near.trim = CityMesh.Trim.CANVAS
 				_now.near.box(_v3(middle + out * 0.62, 3.3), Vector3(step * count - 0.5, 0.05, 1.35), cloth, turn * Basis(Vector3.RIGHT, 0.5))
 				_now.near.box(_v3(middle + out * 1.2, 2.86), Vector3(step * count - 0.5, 0.28, 0.03), cloth * 0.85, turn)
 		shops += 1
@@ -424,6 +433,7 @@ func _stoop(area: Rect2, out: Vector2, color: Color) -> void:
 	var bays := maxf(1.0, roundf(_span(area, out) / BAY))
 	var at := _face(area, out) - _right(out) * _span(area, out) * (0.5 - 0.5 / bays)
 	var stone := color * 1.1
+	_now.near.trim = CityMesh.Trim.COPING
 	const RISE := 1.1
 	const STEPS := 6
 	for i in STEPS:
@@ -450,6 +460,7 @@ func _fire_escape(area: Rect2, out: Vector2, floors: int, ground: float) -> void
 	var at := _face(area, out) + right * _rng.randf_range(-0.2, 0.2) * width
 	var iron := Color(0.05, 0.05, 0.055) if _rng.randf() < 0.7 else Color(0.2, 0.07, 0.05)
 	var near := _now.near
+	near.trim = CityMesh.Trim.STEEL
 	const LONG := 3.3
 	const DEEP := 0.95
 	for i in floors - 1:
@@ -502,6 +513,7 @@ func _tower(area: Rect2, out: Vector2, kind: CityMesh.Wall, floors: int) -> void
 		low = high
 		first += count
 		area = part
+	_now.trims.trim = CityMesh.Trim.SHEET
 	if kind == W.DECO and _rng.randf() < 0.6:
 		_now.trims.turned([Vector2(area.size.x * 0.32, 0), Vector2(area.size.x * 0.26, 5), Vector2(area.size.x * 0.1, 10), Vector2(0.25, 13), Vector2(0.12, 26)] as Array[Vector2], _v3(area.get_center(), low), 8, Color(0.33, 0.44, 0.4), PI / 8.0)
 	else:
@@ -525,6 +537,7 @@ func _foot(area: Rect2, out: Vector2, color: Color, stone: bool) -> void:
 		for k in bays:
 			_now.walls.wall(_v3(left + right * width * k / bays), _v3(right * width / bays), GROUND, 1.0, 1.0, W.DOOR if k == bays / 2 else W.LOBBY, paint, -_house, k)
 		var turn := Basis(Vector3.UP, atan2(side.x, side.y))
+		_now.trims.trim = CityMesh.Trim.MOULDING
 		_now.trims.box(_v3(_face(area, side) + side * 0.1, GROUND), Vector3(width + 0.2, 0.4, 0.34), Color(paint * 0.85, 1.0), turn)
 		_now.trims.box(_v3(_face(area, side) + right * width * ((bays / 2 + 0.5) / bays - 0.5) + side * 1.1, 3.7), Vector3(4.6, 0.22, 2.2), Color(0.1, 0.09, 0.07), turn)
 
@@ -550,6 +563,7 @@ func _landmark(area: Rect2, kind: StringName) -> void:
 				_parapet(part, high - 0.1, Color(stone, 1.0), 1.2)
 				low = high
 				first += step[0]
+			_now.trims.trim = CityMesh.Trim.STEEL
 			_now.trims.turned([Vector2(5.5, 0), Vector2(5.0, 9), Vector2(3.4, 11), Vector2(3.0, 20), Vector2(1.6, 23), Vector2(0.6, 26), Vector2(0.18, 52)] as Array[Vector2], _v3(area.get_center(), low), 12, Color(0.5, 0.52, 0.53))
 		&"crown":  # brick and steel, with a crown of arches
 			var brick := Color(0.6, 0.58, 0.55, 0.7)
@@ -567,6 +581,7 @@ func _landmark(area: Rect2, kind: StringName) -> void:
 				low = high
 				first += step[0]
 			var steel := Color(0.66, 0.69, 0.72)
+			_now.trims.trim = CityMesh.Trim.STEEL
 			var at := area.get_center()
 			var wide := area.size.y * 0.5 - 5.0
 			for i in 6:  # each arch smaller and higher than the last
@@ -597,6 +612,7 @@ func _landmark(area: Rect2, kind: StringName) -> void:
 				var before := Vector2.from_angle(i * PI / 2.0) * half
 				_now.walls.quad(_v3(at + next, low), _v3(at + corner, low), _v3(at + above, high), _v3(at + above, high), tint, Rect2(0, -68, 13, 62), W.GLASS, _house)
 				_now.walls.quad(_v3(at + corner, low), _v3(at + corner, low), _v3(at + before, high), _v3(at + above, high), tint, Rect2(0, -68, 13, 62), W.GLASS, _house + 1.0)
+			_now.trims.trim = CityMesh.Trim.STEEL
 			_now.trims.turned([Vector2(half * 0.98, 0), Vector2(half * 0.98, 2.5), Vector2(0, 2.5)] as Array[Vector2], _v3(at, high), 4, Color(0.2, 0.22, 0.24))
 			_now.trims.turned([Vector2(5, 0), Vector2(5, 1.2), Vector2(0.9, 1.4), Vector2(0.5, 30), Vector2(0.12, 46)] as Array[Vector2], _v3(at, high + 2.5), 8, Color(0.72, 0.74, 0.75))
 
@@ -604,15 +620,13 @@ func _landmark(area: Rect2, kind: StringName) -> void:
 # --- Drawing ----------------------------------------------------------------
 
 func _draw_cells() -> void:
-	var paint := WorkshopProps.painted(&"plaster", 0.85)
-	var iron := MeshBuilder.painted(0.6)
 	for key in _cells:
 		var cell := _cells[key]
 		cell.walls.instance(CityMesh.wall_material(), self, "Walls %s" % key).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		if not cell.trims.is_empty():
-			cell.trims.instance(paint, self, "Trims %s" % key).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # too small to miss
+			cell.trims.instance(CityMesh.trim_material(), self, "Trims %s" % key).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # too small to miss
 		if not cell.near.is_empty():
-			var near := cell.near.instance(iron, self, "Near %s" % key)
+			var near := cell.near.instance(CityMesh.trim_material(), self, "Near %s" % key)
 			near.visibility_range_end = NEAR + CELL * 0.5
 	_cells.clear()
 
@@ -623,7 +637,7 @@ func _draw_yards() -> void:
 		var a := area.position
 		var b := area.end
 		ground.quad(Vector3(a.x, -0.003, b.y), Vector3(b.x, -0.003, b.y), Vector3(b.x, -0.003, a.y), Vector3(a.x, -0.003, a.y), Color.WHITE)
-	ground.instance(Surfaces.make(&"oldasphalt", Color(0.8, 0.8, 0.8)), self, "Yards")
+	PlanarMirror.lay(ground.instance(Surfaces.street(&"oldasphalt", Color(0.8, 0.8, 0.8)), self, "Yards"))
 
 
 ## Screens and posters around the crossing of Broadway and 5th Avenue.
@@ -719,6 +733,7 @@ func _draw_river() -> void:
 	water.mesh = plane
 	water.position.y = -1.6
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	PlanarMirror.lay(water)
 	add_child(water)
 	# Quay wall with a railing
 	var quay := CityMesh.new()
@@ -808,3 +823,11 @@ func _draw_bridge() -> void:
 				steel.bar(Vector3(x, DECK, Z + z), p, 0.14, gray)
 	stone.instance(WorkshopProps.painted(&"block", 0.95), self, "BridgeTowers").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	steel.instance(MeshBuilder.painted(0.6), self, "BridgeDeck").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Changes with any building, so that the light worked out for them can be checked (tests/bake/bake.gd).
+func fingerprint() -> int:
+	var places := PackedFloat32Array()
+	for i in footprints.size():
+		places.append_array([footprints[i].position.x, footprints[i].position.y, footprints[i].size.x, footprints[i].size.y, heights[i]])
+	return hash(places)

@@ -6,9 +6,16 @@ extends RefCounted
 ## Layers of assets/city/walls_*.res, in the order of LAYERS in tools/build_city.py.
 enum Wall { BRICK, TENEMENT, BROWNSTONE, LIMESTONE, DECO, GLASS, CONCRETE, BRONZE, IRON, BLANK, SHOP, DOOR, SHUTTER, LOBBY }
 
+## Strips of the trim sheet assets/city/trims*.res (tests/bake/trims.gdshader).
+enum Trim { PLASTER, MOULDING, BOARDS, STEEL, SHEET, COPING, FELT, CANVAS }
+const STRIP := Vector2(4.0, 0.5)  ## metres that a strip is long and high
+
 const FACES := [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]
 
 static var _walls: ShaderMaterial
+static var _trims: ShaderMaterial
+
+var trim := Trim.PLASTER  ## for what is added next
 
 var _verts := PackedVector3Array()
 var _normals := PackedVector3Array()
@@ -25,6 +32,20 @@ static func wall_material() -> ShaderMaterial:
 		_walls.set_shader_parameter(&"walls", load("res://assets/city/walls_a.res"))
 		_walls.set_shader_parameter(&"relief", load("res://assets/city/walls_b.res"))
 	return _walls
+
+
+static func trim_material() -> ShaderMaterial:
+	if _trims == null:
+		_trims = ShaderMaterial.new()
+		_trims.shader = load("res://assets/shaders/trims.gdshader")
+		for part: Array in [[&"sheet", ""], [&"sheet_bumps", "_n"], [&"sheet_gloss", "_r"]]:
+			_trims.set_shader_parameter(part[0], load("res://assets/city/trims%s.res" % part[1]))
+	return _trims
+
+
+## Part of the trim sheet for a face of this size: whole strips in height, true length to the side.
+static func strips(size: Vector2) -> Rect2:
+	return Rect2(0, 0, size.x / STRIP.x, maxf(1.0, roundf(size.y / STRIP.y)))
 
 
 ## Four corners as seen from outside: lower left, lower right, upper right, upper left.
@@ -58,7 +79,11 @@ func box(center: Vector3, size: Vector3, color: Color, basis := Basis.IDENTITY) 
 		var middle := center + basis * (n * h)
 		var r := basis * (right * h)
 		var u := basis * (up * h)
-		quad(middle - r - u, middle + r - u, middle + r + u, middle - r + u, color)
+		var face := Vector2(absf(right.dot(size)), absf(up.dot(size)))
+		if face.y > face.x * 1.5 and face.x < 1.0:  # the strip runs along posts
+			quad(middle + r - u, middle + r + u, middle - r + u, middle - r - u, color, strips(Vector2(face.y, face.x)), trim)
+		else:
+			quad(middle - r - u, middle + r - u, middle + r + u, middle - r + u, color, strips(face), trim)
 
 
 ## Upright round body from (radius, height) points.
@@ -70,7 +95,8 @@ func turned(profile: Array[Vector2], center: Vector3, sides: int, color: Color, 
 			var low := profile[i]
 			var high := profile[i + 1]
 			quad(center + Vector3(two.x * low.x, low.y, two.y * low.x), center + Vector3(one.x * low.x, low.y, one.y * low.x),
-					center + Vector3(one.x * high.x, high.y, one.y * high.x), center + Vector3(two.x * high.x, high.y, two.y * high.x), color)
+					center + Vector3(one.x * high.x, high.y, one.y * high.x), center + Vector3(two.x * high.x, high.y, two.y * high.x), color,
+					strips(Vector2(TAU * maxf(low.x, high.x) / sides, low.distance_to(high))), trim)
 
 
 ## Straight bar with four sides.
@@ -88,7 +114,7 @@ func triangles() -> int:
 	return _indices.size() / 3
 
 
-func instance(material: Material, parent: Node3D, title: String) -> MeshInstance3D:
+func instance(material: Material, parent: Node3D, title: String, quantized := true) -> MeshInstance3D:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _verts
@@ -98,7 +124,7 @@ func instance(material: Material, parent: Node3D, title: String) -> MeshInstance
 	arrays[Mesh.ARRAY_COLOR] = _colors
 	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if quantized else 0)
 	mesh.surface_set_material(0, material)
 	var node := MeshInstance3D.new()
 	node.name = title

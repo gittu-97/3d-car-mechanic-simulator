@@ -17,8 +17,8 @@ func _ready() -> void:
 	_place_signs()
 	_place_things()
 	_metal.instance(MeshBuilder.material(Color(0.42, 0.44, 0.45), 0.5, 0.5), self, "Posts")
-	_faces.instance(MeshBuilder.painted(0.55), self, "Signs")
-	_things.instance(WorkshopProps.painted(&"metal", 0.85), self, "Things")
+	_faces.instance_cells(MeshBuilder.painted(0.55), self, "Signs")
+	_things.instance_cells(WorkshopProps.painted(&"metal", 0.85), self, "Things")
 	_paint.instance(MeshBuilder.material(Color(0.82, 0.82, 0.78), 0.85), self, "Crossings")
 
 
@@ -277,4 +277,4 @@ func _place_things() -> void:
 		else:
 			var h := Vector2(rng.randf_range(0.7, 2.6), rng.randf_range(0.4, 1.0))
 			patches.quad(Vector3(x - h.x, 0.004, lane - h.y), Vector3(x + h.x, 0.004, lane - h.y), Vector3(x + h.x, 0.004, lane + h.y), Vector3(x - h.x, 0.004, lane + h.y))
-	patches.instance(Surfaces.make(&"oldasphalt", Color(0.85, 0.85, 0.86)), self, "RoadRepairs")
+	PlanarMirror.lay(patches.instance(Surfaces.street(&"oldasphalt", Color(0.85, 0.85, 0.86)), self, "RoadRepairs"))

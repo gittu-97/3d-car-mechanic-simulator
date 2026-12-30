@@ -232,7 +232,8 @@ func is_empty() -> bool:
 	return _verts.is_empty()
 
 
-func mesh(mat: Material) -> ArrayMesh:
+## `quantized` packs positions and directions into 16 bits: 24 instead of 44 bytes a vertex. For things that never bend.
+func mesh(mat: Material, quantized := false) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _verts
@@ -242,7 +243,7 @@ func mesh(mat: Material) -> ArrayMesh:
 	if _tinted:
 		arrays[Mesh.ARRAY_COLOR] = _colors
 	var result := ArrayMesh.new()
-	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES if quantized else 0)
 	result.surface_set_material(0, mat)
 	return result
 
@@ -253,3 +254,36 @@ func instance(mat: Material, parent: Node3D, node_name := "Mesh") -> MeshInstanc
 	node.mesh = mesh(mat)
 	parent.add_child(node)
 	return node
+
+
+## Like instance(), but cut into squares of `cell` metres, so that those out of view or behind houses are not drawn.
+## Triangles stay whole; each goes to the square of its middle.
+func instance_cells(mat: Material, parent: Node3D, node_name: String, cell := 70.0) -> Array[MeshInstance3D]:
+	var cells: Dictionary[Vector2i, MeshBuilder] = {}
+	var moved: Dictionary[Vector2i, Dictionary] = {}
+	for i in range(0, _indices.size(), 3):
+		var middle := (_verts[_indices[i]] + _verts[_indices[i + 1]] + _verts[_indices[i + 2]]) / 3.0
+		var key := Vector2i((Vector2(middle.x, middle.z) / cell).floor())
+		if not cells.has(key):
+			cells[key] = MeshBuilder.new()
+			cells[key]._tinted = _tinted
+			moved[key] = {}
+		var part := cells[key]
+		var places := moved[key]
+		for k in 3:
+			var from := _indices[i + k]
+			if not places.has(from):
+				places[from] = part._verts.size()
+				part._verts.append(_verts[from])
+				part._normals.append(_normals[from])
+				part._colors.append(_colors[from])
+				part._uvs.append(_uvs[from])
+			part._indices.append(places[from])
+	var result: Array[MeshInstance3D] = []
+	for key in cells:
+		var node := MeshInstance3D.new()
+		node.name = "%s %d %d" % [node_name, key.x, key.y]
+		node.mesh = cells[key].mesh(mat, true)
+		parent.add_child(node)
+		result.append(node)
+	return result
