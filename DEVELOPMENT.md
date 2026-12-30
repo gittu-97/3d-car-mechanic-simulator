@@ -313,7 +313,7 @@ The mechanic is an artist-made figure (see "People" below). Another rigged model
 - [x] Third person (V): camera follows, stays out of walls; the character turns to where it walks; sprint, jump, crouch
 - [x] First person: body only throws a shadow, arms and hands of their own, drawn in front of walls
 - [x] AnimationTree state machine with 23 states; walking and running blend by speed
-- [x] Motions come from clips, else are generated in code, else a marked placeholder. Standing, walking and running are recorded, the other 23 generated
+- [x] Motions come from clips, else are generated in code, else a marked placeholder. Standing, walking, running, repairing, kneeling, jumping and changing seats are recorded (15), the other 11 generated
 - [x] Hands are placed on tools, parts, doors, lids and the steering wheel; the body steps up and leans to reach them
 - [x] Doors, trunk and bonnet, engine inspection, oil check, refuelling, pouring, tire change, wrench, battery,
       repairs, jack: the animation runs with the real interaction. Doors, lids and the inspection screen wait for its events
@@ -477,7 +477,8 @@ The menu is a scene of its own and `scenes/main.tscn` still loads the save by it
 
 ## Pending
 
-- Recorded motions for working on the car, kneeling, jumping and getting in and out, which are still generated
+- A real recording of somebody getting into and out of a car: sitting down on a chair stands in for it (docs/ASSET_LIST.md, group 7)
+- Recorded motions for crouching, doors and lids, looking into the engine bay, checking the oil, pouring and driving, which are still generated
 
 ## Known issues
 

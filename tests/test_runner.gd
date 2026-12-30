@@ -3199,6 +3199,10 @@ func suite_character() -> void:
 	var library := animation.motions.library
 	check(animation.motions.missing.is_empty(), "no motion is missing")
 	check([&"idle", &"walk", &"run"].all(func(id: StringName) -> bool: return animation.motions.sources[id] == MotionLibrary.Source.CLIP), "standing, walking and running are recorded motions")
+	var worked := [&"repair", &"tool_use", &"kneel", &"kneel_repair", &"kneel_tool_use", &"jump", &"fall", &"land", &"enter_vehicle", &"exit_vehicle", &"enter_vehicle_right", &"exit_vehicle_right"]
+	var made_up := worked.filter(func(id: StringName) -> bool: return animation.motions.sources[id] != MotionLibrary.Source.CLIP)
+	check(made_up.is_empty(), "so are working, kneeling, jumping and changing seats %s" % ", ".join(made_up))
+	_check_recorded(library)
 	for state: StringName in CharacterAnimationController.STATES:
 		var clip: StringName = CharacterAnimationController.STATES[state]
 		if clip != &"" and not library.has_animation(clip):
@@ -3221,6 +3225,51 @@ func suite_character() -> void:
 	check(absf(capsule.height - 1.78) < 0.01, "capsule fits a standing person")
 	player.set_crouching(true)
 	check(absf(capsule.height - 0.9) < 0.01 and absf(player.shape.position.y - 0.45) < 0.01, "and a crouching one")
+
+
+## The recorded working motions fit the timing of the game and the postures before and after them.
+func _check_recorded(library: AnimationLibrary) -> void:
+	for id: StringName in [&"repair", &"tool_use", &"kneel_repair", &"kneel_tool_use"]:
+		var clip := library.get_animation(id)
+		var beats := 0
+		for track in clip.get_track_count():
+			if clip.track_get_type(track) == Animation.TYPE_METHOD:
+				beats = clip.track_get_key_count(track)
+		check(absf(clip.length / beats - ToolController.STROKE * 0.5) < 0.01, "%s: %d sounds in %.2f s, in time with the tool" % [id, beats, clip.length])
+	# Played on a body of its own, without the game around it
+	var rig := CharacterRig.new()
+	add_child(rig)
+	rig.load_model()
+	var drive := library.get_animation(&"drive")
+	for data: Array in [[&"enter_vehicle", 1.0], [&"enter_vehicle_right", 1.0], [&"exit_vehicle", 0.0], [&"exit_vehicle_right", 0.0]]:
+		_pose(rig, drive, 0.0)
+		var head := rig.bone_position(&"Head")
+		var foot := rig.bone_position(&"LeftFoot")
+		var clip := library.get_animation(data[0])
+		_pose(rig, clip, clip.length * data[1])
+		var gap := maxf(head.distance_to(rig.bone_position(&"Head")), foot.distance_to(rig.bone_position(&"LeftFoot")))
+		check(gap < 0.03, "%s meets the posture at the wheel (%.1f cm)" % [data[0], gap * 100.0])
+	for data: Array in [[&"repair", &"LeftToes", 0.0, 0.08], [&"tool_use", &"LeftToes", 0.0, 0.08], [&"land", &"LeftToes", 0.0, 0.08], [&"kneel", &"RightLowerLeg", 0.0, 0.1], [&"kneel_repair", &"RightLowerLeg", 0.0, 0.1]]:
+		var clip := library.get_animation(data[0])
+		var low := INF
+		var high := -INF
+		for k in 9:
+			_pose(rig, clip, clip.length * k / 8.0)
+			var y := rig.bone_position(data[1]).y
+			low = minf(low, y)
+			high = maxf(high, y)
+		check(low > data[2] and high < data[3], "%s: %s stays on the ground (%.0f to %.0f mm)" % [data[0], data[1], low * 1000.0, high * 1000.0])
+	rig.free()
+
+
+func _pose(rig: CharacterRig, clip: Animation, time: float) -> void:
+	for track in clip.get_track_count():
+		var bone := rig.skeleton.find_bone(clip.track_get_path(track).get_concatenated_subnames())
+		match clip.track_get_type(track):
+			Animation.TYPE_POSITION_3D:
+				rig.skeleton.set_bone_pose_position(bone, clip.position_track_interpolate(track, time))
+			Animation.TYPE_ROTATION_3D:
+				rig.skeleton.set_bone_pose_rotation(bone, clip.rotation_track_interpolate(track, time))
 
 
 ## A model as other programs export it: other names, centimetres, rolled bones, lowered arms.

@@ -24,7 +24,10 @@ LODs are made by Godot's importer (Import tab, "Generate LODs", on by default).
 `MotionLibrary` gives every motion the first of these:
 
 1. **Clip**: an animation with a matching name, in a file in `assets/characters/animations/` or in the model itself
-2. **Recorded**: `idle`, `walk` and `run` from `assets/characters/people/motions.scn` (Rocketbox, made by `tools/build_people.gd`)
+2. **Recorded**, comes with the game (sources and licences: [ASSET_LIST.md](ASSET_LIST.md), groups 5 and 7):
+   - `idle`, `walk` and `run` from `assets/characters/people/motions.scn`, made by `tools/build_people.gd`
+   - `repair`, `tool_use`, `kneel`, `kneel_repair`, `kneel_tool_use`, `jump`, `fall`, `land`, `enter_vehicle`, `exit_vehicle` and the two
+     for right-hand drive from `assets/characters/mechanic/work_motions.scn`, made by `tools/build_work_motions.gd`
 3. **Generated**: a function in `motion_library.gd`, which is what all other motions use at the moment
 4. **Placeholder**: the character stands still, and a warning in Godot's output names the motion
 
@@ -38,7 +41,8 @@ LODs are made by Godot's importer (Import tab, "Generate LODs", on by default).
 The clip may be made for another skeleton: it is transferred to the character. Movement away from the spot
 is removed, because the game moves the character. `walk`, `run` and `crouch_walk` must hold exactly two steps,
 beginning with the left foot. Changing seats takes a fixed time, so the clips for getting in and out should last
-about 1.2 and 0.9 seconds.
+about 1.2 and 0.9 seconds. They should end and begin with the posture at the wheel (`MotionLibrary.seated()`).
+`repair`, `tool_use` and their kneeling versions may hold several strokes: the tool makes one every 0.68 seconds.
 
 | Motions | |
 |---|---|
@@ -56,7 +60,7 @@ The last column of `MOTIONS` places events in a clip, as a fraction of its lengt
 |---|---|
 | `contact` | the door or lid moves, through `HingedPanel`; when getting in, the car door opens |
 | `look` | the inspection screen opens |
-| `stroke`, `stroke_back` | sound of the tool |
+| `stroke`, `stroke_back` | sound of the tool; in a longer clip they are repeated for every 0.68 seconds (`pour`: 1.36) |
 | `step_left`, `step_right` | footstep |
 | `seated`, `outside` | the car door closes behind the driver |
 | `pull`, `read` | none yet; the dipstick is timed by `ToolController` |
