@@ -9,7 +9,7 @@ a reviewed screenshot.
 
 - Play: double-click `play.cmd`, or `godot --path C:\CarDesigner`
 - Edit: `godot --path C:\CarDesigner --editor`
-- Test: `powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1` (99 suites, eight at a time; 7 to 27 minutes, depending on how fast the laptop runs).
+- Test: `powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1` (100 suites, eight at a time; 7 to 27 minutes, depending on how fast the laptop runs).
   A single suite: `-Suites career`; in third person: `-Suites wheels+third`; with another car: `-Suites swap_bay@finch_900` (through `-Command "& ..."` for several)
 - Review renders: `godot --path . res://tests/screenshots.tscn -- --out=<existing folder>`, plus `--character`, `--cost` (frame time of the character), `--houses`, `--controls`, `--service`, `--economy`, `--career`, `--town`, `--city` or `--shells` for those views
 
@@ -52,6 +52,7 @@ scrolls. All of this except Start and Esc can be changed under Controls in the p
 
 | Path | Responsibility |
 |---|---|
+| `scripts/ui/main_menu.gd`, `garage_screen.gd` | The start scene `scenes/main_menu.tscn`; the cars in the save, to look at |
 | `scripts/core/main.gd` | Creates world, car, player and UI; towing |
 | `scripts/core/game_input.gd`, `settings.gd` | Autoloads: actions with their keys, gamepad buttons and names; saved preferences |
 | `scripts/ui/controls_screen.gd`, `menu_focus.gd` | Changing keys and buttons; menus by gamepad |
@@ -436,11 +437,20 @@ All 99 suites passed, `traffic_1` and `traffic_3` after changes in a second run.
 accepted went from 18 to 14 km/h, because there are six crossings with lights instead of two.
 Pictures: `docs/city_before_after.jpg`; more with `tests/screenshots.tscn -- --out=<folder> --city` (`--only=<name>` for some of them).
 
+## Main menu: complete
+
+- [x] The game opens on a menu: Continue, New game, Garage, Quit; by mouse, keyboard or gamepad
+- [x] Continue and Garage can only be chosen with a usable save (or a usable backup, which the menu then says)
+- [x] New game asks before it deletes a save. Without a usable save it starts at once; damaged files put aside are kept
+- [x] Garage shows level, money and the cars in the save with mileage, condition and what needs work. It changes nothing
+- [x] Test suite `main_menu`
+
+The menu is a scene of its own and `scenes/main.tscn` still loads the save by itself, so tests and review renders start the game directly.
+"Start over" in the pause menu goes straight into the new game, not back to the menu.
+
 ## Pending
 
 - Recorded motions for working on the car, kneeling, jumping and getting in and out, which are still generated
-
-- Main menu (new game, continue, garage): not scheduled in the original phases, not built yet
 
 ## Known issues
 

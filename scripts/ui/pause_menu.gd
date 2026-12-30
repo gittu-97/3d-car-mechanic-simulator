@@ -105,11 +105,12 @@ func _ready() -> void:
 	hide()
 
 
-func _button(parent: Control, text: String, action: Callable) -> Button:
+## Also used by the main menu.
+static func _button(parent: Control, text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size.y = 42
-	for data: Array in [["normal", Color(0.19, 0.22, 0.25)], ["hover", Color(0.27, 0.32, 0.36)], ["pressed", Color(0.14, 0.16, 0.18)]]:
+	for data: Array in [["normal", Color(0.19, 0.22, 0.25)], ["hover", Color(0.27, 0.32, 0.36)], ["pressed", Color(0.14, 0.16, 0.18)], ["disabled", Color(0.13, 0.145, 0.16)]]:
 		var style := StyleBoxFlat.new()
 		style.bg_color = data[1]
 		style.set_corner_radius_all(6)
