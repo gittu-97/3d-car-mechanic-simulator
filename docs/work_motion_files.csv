@@ -1,0 +1,9 @@
+use,asset,file,bytes,git_sha1,address
+skeleton,Gardener_Male_01,Gardener_Male_01.fbx,517152,d1def87bb530743db2df841edb77c607d8924937,https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Avatars/Professions/Gardener_Male_01/Export/Gardener_Male_01.fbx
+getting in and out,motions,m_sit_down_chair_right.max.fbx,1774560,b32a943c9b2d07dd7945dc2801af64167e32a599,https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_xyz/m_sit_down_chair_right.max.fbx
+getting in,motions,m_try_door_outwards.max.fbx,1972496,f90623c9532c92f52a432fbdfc853c5e68bc7b10,https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_try_door_outwards.max.fbx
+kneeling,motions,m_crouch_idle.max.fbx,2106496,cded1a52cd9e0683a3fdcda768ac70617a78d88f,https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Animations/all_animations_max_motextr_static/m_crouch_idle.max.fbx
+kneeling,motions,23_03.bvh,627968,35ece26c575dc6c75df8182a7bfcbbf0cb192814,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/023/23_03.bvh
+repair,motions,62_01.bvh,823978,6332c32d973c05764024880ecef2afa6dab3ec70,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/062/62_01.bvh
+tool use,motions,62_02.bvh,786506,56b29ca535bf2f7c2afbc61f1f8b73322d63ebe4,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/062/62_02.bvh
+jumping,motions,16_01.bvh,244676,d8d1ddee2783b79322349d4b2d617445c78bde54,https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/016/16_01.bvh

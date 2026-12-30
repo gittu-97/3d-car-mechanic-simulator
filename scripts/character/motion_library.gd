@@ -2,14 +2,17 @@ class_name MotionLibrary
 extends RefCounted
 ## Gives every state of the character an animation. For each motion the first of these is used:
 ##  1. a clip with a matching name in res://assets/characters/animations/ or in the model file,
-##  2. a recorded motion that comes with the game (RECORDED: idle, walk, run),
+##  2. a recorded motion that comes with the game (RECORDED),
 ##  3. the motion generated here from BodyPose key postures,
 ##  4. a placeholder: the character stands still and `missing` names the motion.
 ## So the state machine never refers to an animation that does not exist.
 ## docs/ANIMATIONS.md explains how to add clips and motions.
 
 const CLIP_FOLDER := "res://assets/characters/animations/"
-const RECORDED := "res://assets/characters/people/motions.scn"  ## tools/build_people.gd
+const RECORDED: Array[String] = [
+	"res://assets/characters/people/motions.scn",  ## idle, walk, run: tools/build_people.gd
+	"res://assets/characters/mechanic/work_motions.scn",  ## working, kneeling, jumping, changing seats: tools/build_work_motions.gd
+]
 const RATE := 24.0  ## keys per second of generated motions
 const CLIP_RATE := 30.0
 
@@ -129,7 +132,10 @@ func _add_events(id: StringName, animation: Animation) -> void:
 	var track := animation.add_track(Animation.TYPE_METHOD)
 	animation.track_set_path(track, _events)
 	for event: StringName in events:
-		animation.track_insert_key(track, float(events[event]) * animation.length, {"method": &"animation_event", "args": [event]})
+		# A working clip may hold several strokes; the tool in the hand makes one every ToolController.STROKE
+		var times := maxi(1, roundi(animation.length / float(MOTIONS[id][0]))) if event in [&"stroke", &"stroke_back"] else 1
+		for k in times:
+			animation.track_insert_key(track, (k + float(events[event])) * animation.length / times, {"method": &"animation_event", "args": [event]})
 
 
 # --- Clips from files -------------------------------------------------------
@@ -158,7 +164,8 @@ func _find_clips() -> Dictionary[StringName, Array]:
 		if file.get_extension().to_lower() in ["glb", "gltf", "fbx", "tscn", "scn"]:
 			_open(CLIP_FOLDER + file, found)
 	_collect(_rig, "", found)
-	_open(RECORDED, found)
+	for file in RECORDED:
+		_open(file, found)
 	return found
 
 
@@ -202,15 +209,21 @@ func _from_clip(id: StringName, rig: CharacterRig, clip: String) -> Animation:
 			poses.append(pose)
 		player.stop()
 		rig.skeleton.reset_bone_poses()
-		_stay_in_place(poses)
+		_stay_in_place(poses, _seat_shift(id))
 		# Two steps of a supplied walk take one second here, like the generated one
 		return _record(poses, 1.0 if id in CYCLES else length, MOTIONS[id][1])
 	return null
 
 
+## How far the hips move away from the spot: somebody at the wheel sits a little behind it.
+static func _seat_shift(id: StringName) -> Vector3:
+	var way := 1.0 if String(id).begins_with("enter_vehicle") else (-1.0 if String(id).begins_with("exit_vehicle") else 0.0)
+	return seated().hips * Vector3(1, 0, 1) * way
+
+
 ## The game moves the character, so a clip must not walk away by itself.
-func _stay_in_place(poses: Array[BodyPose]) -> void:
-	var drift := (poses[-1].hips - poses[0].hips) * Vector3(1, 0, 1)
+func _stay_in_place(poses: Array[BodyPose], shift := Vector3.ZERO) -> void:
+	var drift := (poses[-1].hips - poses[0].hips) * Vector3(1, 0, 1) - shift
 	for k in poses.size():
 		poses[k].hips -= drift * k / (poses.size() - 1)
 
