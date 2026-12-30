@@ -482,9 +482,9 @@ The menu is a scene of its own and `scenes/main.tscn` still loads the save by it
 ## Known issues
 
 - Gamepads were tested with simulated events only, and they do not vibrate.
-- The `cost` test measures time and fails while the laptop runs slowly (30 December: 85 ms with an empty and 156 ms with
-  a full city, but 373 and 602 ms in the town on a slow evening; limits 250 and 500). `broken_save` takes 194 s alone, but went over
-  600 s in the full run: run it by itself.
+- The `cost` test compares the game with a fixed piece of work timed alongside it, so that a slow spell does not fail it. Its limits
+  (250 ms empty, 500 ms full) are for a computer that needs 14.4 ms for that work; there the town takes about 120 and 200 ms. The figure
+  comes from a Linux computer: check on the laptop that the printed values are similar, and run it with nothing else running.
 - City buildings cannot be entered, and their walls are flat pictures with relief: window frames and shelves have no real depth
   from very close. Subway entrances are closed and only painted downwards. The bridge cannot be driven on.
 - The eight villas left on 14th Street share one model; their doors, garages and windows do not open.

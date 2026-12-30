@@ -3115,14 +3115,43 @@ func suite_persist_world() -> void:
 	SurfaceMap.wetness = 0.0
 
 
+## A fixed piece of work that uses nothing of the game; returns the microseconds it took. It mixes what the
+## game's scripts do: arithmetic, vectors, calls, dictionaries and objects. Changing it changes YARDSTICK.
+func _yardstick() -> int:
+	var begin := Time.get_ticks_usec()
+	var table := {}
+	var things: Array[Node3D] = []
+	for i in 64:
+		things.append(Node3D.new())
+	var sum := 0.0
+	for i in 48000:
+		var thing := things[i % 64]
+		thing.position = Vector3(i, sin(i), 1.0).normalized()
+		sum = lerpf(sum, thing.transform.origin.dot(Vector3.ONE), 0.1)
+		table[i % 512] = sum + float(table.get((i * 7) % 512, 0.0))
+	for thing in things:
+		thing.free()
+	return Time.get_ticks_usec() - begin
+
+
 ## Milliseconds of work per simulated second, with parts of the world switched off in turn.
+## How fast a computer runs changes by the hour (heat, battery, other programs), so the yardstick is timed
+## all through each measurement, and the limits are for a computer that needs YARDSTICK for it.
 func suite_cost() -> void:
+	const YARDSTICK := 14400.0  ## microseconds
+	const SLICES := 16
 	var measure := func(label: String) -> float:
 		await seconds(0.2)
-		var begin := Time.get_ticks_usec()
-		await seconds(4.0)
-		var cost := (Time.get_ticks_usec() - begin) / 4000.0
-		print("    %-28s %.0f ms per second" % [label, cost])
+		var spent := 0
+		var yardstick := 0
+		for i in SLICES:
+			yardstick += _yardstick()
+			var begin := Time.get_ticks_usec()
+			await seconds(4.0 / SLICES)
+			spent += Time.get_ticks_usec() - begin
+		var slowness := yardstick / (YARDSTICK * SLICES)
+		var cost := spent / 4000.0 / slowness
+		print("    %-28s %.0f ms per second (%.0f measured, computer %.2f times as slow as the reference)" % [label, cost, spent / 4000.0, slowness])
 		return cost
 	var quiet: float = await measure.call("empty town")
 	for node: Node in [main.world.climate, main.world.signals[0], main.world.signals[1], main.hud, main.mirrors, main.people, main.traffic, car]:
@@ -3822,6 +3851,32 @@ func _places(node: Variant, found: Array) -> Array:
 	return found
 
 
+## The save reduced to one entry and the way to it. SaveData.clean() judges every entry by itself, except
+## that lists of plain values may need an exact length, so those stay whole. Checking a changed entry this
+## way takes a few steps; checking the whole save for each of its entries takes longer with every entry added.
+func _branch(node: Variant, way: Array, value: Variant) -> Variant:
+	if way.is_empty():
+		return value
+	var inner: Variant = _branch(node[way[0]], way.slice(1), value)
+	if node is Dictionary:
+		return {way[0]: inner}
+	if node[way[0]] is Dictionary or node[way[0]] is Array:
+		return [inner]
+	var list: Array = node.duplicate()
+	list[way[0]] = inner
+	return list
+
+
+## The way to every place in the tree, as a list of keys.
+func _ways(node: Variant, before: Array, found: Array) -> Array:
+	for key_name: Variant in (node.keys() if node is Dictionary else range(node.size())):
+		var way := before + [key_name]
+		found.append(way)
+		if node[key_name] is Dictionary or node[key_name] is Array:
+			_ways(node[key_name], way, found)
+	return found
+
+
 func _store(text: String, ending := "") -> void:
 	var file := FileAccess.open(SaveGame.path + ending, FileAccess.WRITE)
 	file.store_string(text)
@@ -3845,15 +3900,11 @@ func suite_broken_save() -> void:
 	# Every single entry replaced by something else must be noticed or still be of the right type
 	var wrong: Array = [null, "text", -5.0, 1e300, true, [], {}, [[]], {"wear": {}}, [1.0, "a"]]
 	var kinds := {}
-	for place: Array in _places(good, []):
-		kinds["%s" % [place[1]]] = true
-		var was: Variant = place[0][place[1]]
+	for way: Array in _ways(good, [], []):
+		kinds["%s" % [way[-1]]] = true
 		for value: Variant in wrong:
-			place[0][place[1]] = value
-			var again := PackedStringArray()
-			var result: Dictionary = SaveData.clean(good, SaveData.GAME, again)
+			var result: Dictionary = SaveData.clean(_branch(good, way, value), SaveData.GAME, PackedStringArray())
 			SaveData.clean(result, SaveData.GAME, dropped)
-		place[0][place[1]] = was
 	check(dropped.is_empty() and kinds.size() > 80, "whatever is wrong, the rest fits the format (%d entries)" % kinds.size())
 	# Loading files with many wrong entries; a script error would fail this suite
 	var rng := RandomNumberGenerator.new()
@@ -3867,6 +3918,8 @@ func suite_broken_save() -> void:
 		for j in 1 + i / 2:
 			var place: Array = all[rng.randi() % all.size()]
 			place[0][place[1]] = wrong[rng.randi() % wrong.size()]
+		# The same for whole saves with many wrong entries at once
+		SaveData.clean(SaveData.clean(bad, SaveData.GAME, PackedStringArray()), SaveData.GAME, dropped)
 		_store(JSON.stringify(bad))
 		var data := SaveGame.read()
 		if not data.is_empty():
@@ -3879,6 +3932,7 @@ func suite_broken_save() -> void:
 			if not player.global_position.is_finite() or player.wallet.balance < 0 or main.market.cars.is_empty():
 				odd.append(i)
 			main.save()
+	check(dropped.is_empty(), "what is left of 60 damaged saves fits the format %s" % [dropped.slice(0, 5)])
 	check(loaded > 25 and odd.is_empty(), "%d of 60 damaged saves or their backups load %s" % [loaded, odd])
 	await _broken_files(good)
 	SaveGame.erase()
