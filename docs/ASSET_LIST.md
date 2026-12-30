@@ -144,3 +144,30 @@ Downloading needs a Sketchfab account, so there is no script for it: unpack each
 | Concrete block walls | Rough natural stone or dark blocks; the present wall fits better |
 | Sky pictures | The sky in the game changes with time and weather, a photo does not |
 | Car jack, tire iron, drain pan, funnel, scanner | Not found in Poly Haven's model list. The present ones stay |
+
+## 7. Recorded motions for working, kneeling, jumping and changing seats: 9 MB, downloaded on 30 December 2026
+
+Two sources, both free for commercial games:
+
+- **CMU**: [Carnegie Mellon University Graphics Lab Motion Capture Database](https://mocap.cs.cmu.edu/), in the
+  [BVH version by Bruce Hahne](https://github.com/una-dinosauria/cmu-mocap). Its READMEFIRST.txt quotes the terms of CMU, "This data is free for use
+  in research and commercial projects worldwide", and says that Hahne adds no restrictions. The terms ask to add this text to the acknowledgments
+  of published results: "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+- **Rocketbox**: the library of group 5, MIT licence, text in `assets/characters/ROCKETBOX_LICENSE.md`.
+
+| Motion | Recording | What was done with it |
+|---|---|---|
+| `repair` | CMU 62_01, "bolt loosening, wrench" | loop of two strokes |
+| `tool_use` | CMU 62_02, "bolt tightening, wrench" | loop of two strokes |
+| `kneel` | CMU 23_03, one of two people kneels to comfort the other | hips and legs only, forwards and backwards; the upper body is Rocketbox m_crouch_idle |
+| `kneel_repair`, `kneel_tool_use` | hips and legs of CMU 23_03, the rest from 62_01 and 62_02 | |
+| `jump`, `fall`, `land` | CMU 16_01, "jump" | taking off, in the air (forwards and backwards), landing |
+| `enter_vehicle` | Rocketbox m_try_door_outwards, then m_sit_down_chair_right | shortened to 1.2 s; the end is blended into the generated posture at the wheel |
+| `exit_vehicle` | Rocketbox m_sit_down_chair_right, backwards | shortened to 0.9 s; begins with the generated posture at the wheel |
+| `enter_vehicle_right`, `exit_vehicle_right` | the same, mirrored | |
+
+**Nobody in these recordings gets into a car**: no recording of that with a suitable licence was found, so reaching for a door and
+sitting down on a chair stand in for it. A better clip can be added without code, see [ANIMATIONS.md](ANIMATIONS.md).
+
+Every file with address, size and checksum: [work_motion_files.csv](work_motion_files.csv). In the game is only the result,
+`assets/characters/mechanic/work_motions.scn` (0.5 MB), made by `tools/build_work_motions.gd`.

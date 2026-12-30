@@ -28,6 +28,7 @@ const CARS := [  # title, address, car in the game
 const CHANGES := "Changed for this game: doors and tailgates cut out so that they open, scaled, sorted into parts, engines and some small parts removed, cabins made lighter, paint, glass and gauges replaced."
 const OTHERS := [
 	["People and their movements", "Microsoft Rocketbox, (c) 2020 Microsoft, MIT licence: github.com/microsoft/Microsoft-Rocketbox"],
+	["Movements for working, kneeling and jumping", "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."],
 	["Photographed surfaces, props, tools and plants", "polyhaven.com and ambientcg.com, CC0 (public domain)"],
 	["Engine", "Godot Engine, (c) 2014-present Godot Engine contributors, MIT licence: godotengine.org"],
 ]
