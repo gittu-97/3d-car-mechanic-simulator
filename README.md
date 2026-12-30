@@ -29,6 +29,8 @@ Needs Windows 10 or 11, a graphics chip with Vulkan and about 1 GB of free space
 
 Nothing else has to be downloaded; all models and textures are in this repository.
 
+To make a standalone .exe that runs without Godot, see [Building the standalone .exe](DEVELOPMENT.md#building-the-standalone-exe).
+
 ## Work on it with Claude Code
 
 1. Install the Claude app and sign in with your account:
