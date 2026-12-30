@@ -44,7 +44,7 @@ func _refresh() -> void:
 	if _jobs.active:
 		_show_active()
 	else:
-		_note("The advance pays for new parts. Fit used ones or repair the old ones and the customer gets part of it back. Parts in top shape earn a bonus, and so does a patched puncture. Parts shop: right out of the garage, along Main Street. Fuel: left.")
+		_note("The advance pays for new parts. Fit used ones or repair the old ones and the customer gets part of it back. Parts in top shape earn a bonus, and so does a patched puncture. Parts shop: right out of the garage, along Broadway. Fuel: left.")
 		for job in _jobs.offers:
 			_show_offer(job)
 	_clear(_books)

@@ -22,7 +22,7 @@ func setup(market: CarMarket, wallet: Wallet) -> void:
 func _ready() -> void:
 	super()
 	tab_count = TABS.size()
-	_title.text = "Main Street Motors"
+	_title.text = "Broadway Motors"
 	var column := VBoxContainer.new()
 	_body.add_child(column)
 	_tabs = HBoxContainer.new()

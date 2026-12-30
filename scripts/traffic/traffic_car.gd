@@ -48,6 +48,8 @@ var _lamps: Dictionary[CarShell.Part, bool] = {}
 var _body: MeshInstance3D
 var _wheels: Array[MeshInstance3D] = []
 var _beam: SpotLight3D
+var is_cab := false
+static var _cab_glow: StandardMaterial3D
 var _engine: AudioStreamPlayer3D
 var _horn: AudioStreamPlayer3D
 var _horn_left := 0.0
@@ -98,6 +100,46 @@ func setup(id: StringName, paint: Color, p_traffic: Traffic) -> void:
 	_horn = _sound(SoundBank.horn(), 120.0)
 	_think = randi() % THINK_TICKS
 	park()
+
+
+## Turns the car into a yellow cab: a lit sign on the roof and the name on the doors.
+func make_cab() -> void:
+	is_cab = true
+	var top := _roof()
+	var sign_box := MeshInstance3D.new()
+	sign_box.name = "TaxiSign"
+	var shape := BoxMesh.new()
+	shape.size = Vector3(0.52, 0.15, 0.17)
+	sign_box.mesh = shape
+	if _cab_glow == null:
+		_cab_glow = MeshBuilder.glow(Color(1.0, 0.8, 0.45), 0.9)
+		_cab_glow.albedo_color = Color(0.95, 0.9, 0.75)
+	sign_box.material_override = _cab_glow
+	sign_box.position = top + Vector3(0, 0.075, 0)
+	sign_box.visibility_range_end = 150.0
+	add_child(sign_box)
+	for data: Array in [[Vector3(0, 0.075, 0.087), 0.0], [Vector3(0, 0.075, -0.087), PI]]:
+		var label := Label3D.new()
+		label.text = "TAXI"
+		label.font_size = 48
+		label.pixel_size = 0.0026
+		label.modulate = Color(0.02, 0.02, 0.02)
+		label.outline_size = 0
+		label.position = top + data[0]
+		label.rotation.y = data[1]
+		label.visibility_range_end = 40.0
+		add_child(label)
+
+
+## Highest point above the front seats.
+func _roof() -> Vector3:
+	var best := 0.0
+	for i in shell.mesh.get_surface_count():
+		var points: PackedVector3Array = shell.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+		for p in points:
+			if absf(p.x) < 0.25 and absf(p.z - shell.eye.z - 0.1) < 0.3:
+				best = maxf(best, p.y)
+	return Vector3(0, best, shell.eye.z + 0.1)
 
 
 func _sound(stream: AudioStream, reach: float) -> AudioStreamPlayer3D:
@@ -266,6 +308,11 @@ func _decide(dt: float) -> float:
 		wanted = minf(wanted, sqrt(limit * limit + 2.0 * 0.8 * COMFORT * maxf(0.0, d - 2.0)))
 		d += 4.0
 	var accel := _toward(wanted)
+	# Held up until the lights changed: the turn is given back
+	if claimed and turn and lane.to.signals and not lane.is_turn and lane.to.signals.light(lane.axis) != TrafficSignals.Light.GREEN \
+			and speed * speed / (2.0 * COMFORT * 1.6) < lane.length - s - half_length() + shell.middle:
+		claimed = false
+		turn.users.erase(self)
 	# The end of the lane
 	if turn and not claimed:
 		var room := lane.length - s - half_length() + shell.middle

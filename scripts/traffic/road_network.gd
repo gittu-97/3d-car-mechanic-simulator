@@ -49,26 +49,20 @@ func _init() -> void:
 	var loop := World.loop_points()
 	var x := World.LOOP.x
 	var z := World.LOOP.y
-	var avenue := World.AVENUE_X
-	var cedar := World.CEDAR_Z
-	var a := _junction(Vector2(avenue, 0))
-	var b := _junction(Vector2(-x, 0))
-	var c := _junction(Vector2(x, 0))
-	var d := _junction(Vector2(avenue, -z))
-	var e := _junction(Vector2(avenue, z))
-	var f := _junction(Vector2(-x, cedar))
-	var g := _junction(Vector2(avenue, cedar))
-	_street(b, a, [], 2.15, 50, false)
-	_street(a, c, [], 2.15, 50, false)
-	_street(d, a, [], 2.15, 50, false)
-	_street(a, g, [], 2.15, 50, false)
-	_street(g, e, [], 2.15, 50, false)
-	_street(f, g, [], 1.95, 50, false)
-	_street(c, e, loop.slice(0, 25), 3.1, 80, true)
-	_street(e, f, loop.slice(25, 50), 3.1, 80, true)
-	_street(f, b, [], 3.1, 80, true)
-	_street(b, d, loop.slice(50, 75), 3.1, 80, true)
-	_street(d, c, loop.slice(75, 100), 3.1, 80, true)
+	# Streets, cut at every place where another one begins or crosses
+	for street in StreetPlan.streets:
+		var stops: Array[float] = [street.from, street.to]
+		for other in StreetPlan.crossing_streets(street):
+			if other.at not in stops:
+				stops.append(other.at)
+		stops.sort()
+		for i in stops.size() - 1:
+			_street(_junction(street.point(stops[i])), _junction(street.point(stops[i + 1])), [], street.width * 0.25 - 0.1 if street.width > 8.5 else 1.95, 50, false)
+	# The highway, clockwise on the map from the east end of Broadway
+	var ring: Array = [[Vector2(x, 0), loop.slice(0, 25)], [Vector2(World.AVENUE_X, z), []], [Vector2(-170, z), loop.slice(25, 50)], [Vector2(-x, World.CEDAR_Z), []], [Vector2(-x, 0), loop.slice(50, 75)],
+			[Vector2(World.AVENUE_X, -z), []], [Vector2(World.PAD_ROAD_X, -z), loop.slice(75, 100)], [Vector2(x, -75), []]]
+	for i in ring.size():
+		_street(_junction(ring[i][0]), _junction(ring[(i + 1) % ring.size()][0]), ring[i][1], 3.1, 80, true)
 	for junction in junctions:
 		_connect_lanes(junction)
 
@@ -80,6 +74,9 @@ func set_signals(at: Vector2, signals: TrafficSignals) -> void:
 
 
 func _junction(at: Vector2) -> Junction:
+	for junction in junctions:
+		if junction.at.is_equal_approx(at):
+			return junction
 	var result := Junction.new()
 	result.at = at
 	junctions.append(result)

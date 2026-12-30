@@ -11,7 +11,7 @@ const CLEARING := 2.0
 const CYCLE := 2.0 * (GREEN + YELLOW + CLEARING)
 const WALK_NEEDS := 8.0  ## seconds of green left to start walking
 
-var has_east := true  ## false at a T-junction without a road to the east
+var arms: Array[Vector3] = []  ## directions in which streets leave the crossing
 var time := 0.0
 var _lamps: Array = [[], []]  ## group -> [red, yellow, green]
 var _walk: Array = [[], []]  ## group -> [stop, go]
@@ -41,7 +41,7 @@ func _ready() -> void:
 		for direction: float in [-1.0, 1.0]:
 			# Driving direction of the traffic this mast is for; the mast stands beyond the crossing
 			var ahead := Vector3(0, 0, direction) if group == 0 else Vector3(direction, 0, 0)
-			if group == 1 and direction < 0.0 and not has_east:
+			if -ahead not in arms:
 				continue
 			var right := Vector3(-ahead.z, 0, ahead.x)
 			var base := ahead * 7.6 + right * 6.95
@@ -75,7 +75,7 @@ func _ready() -> void:
 				data[0][i].instance(mat, self, "Lamp")
 				data[1].append(mat)
 	pole.instance(MeshBuilder.material(Color(0.28, 0.3, 0.31), 0.5, 0.6), self, "Masts")
-	black.instance(MeshBuilder.material(Color(0.03, 0.03, 0.035), 0.8), self, "Heads")
+	black.instance(MeshBuilder.material(Color(0.62, 0.42, 0.04), 0.6), self, "Heads")
 
 
 func _physics_process(dt: float) -> void:

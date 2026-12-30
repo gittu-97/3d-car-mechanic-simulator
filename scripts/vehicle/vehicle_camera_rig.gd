@@ -24,7 +24,7 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.top_level = true
 	camera.near = 0.04
-	camera.far = 900.0
+	camera.far = 1600.0
 	camera.fov = 72.0
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(camera)

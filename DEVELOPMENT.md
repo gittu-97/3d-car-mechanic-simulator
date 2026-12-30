@@ -93,7 +93,12 @@ scrolls. All of this except Start and Esc can be changed under Controls in the p
 | `scripts/core/surfaces.gd`, `assets/textures/`, `assets/shaders/` | Materials with colour, bumps and gloss; car paint, glass, leaves, lawn |
 | `scripts/core/props.gd`, `assets/models/` | Photographed models (tools, garage and street things): places one or many |
 | `scripts/world/workshop_props.gd` | Materials, roof beams and room light shared by the garage and shops |
-| `scripts/world/house_models.gd`, `assets/houses/` | Houses of the town from model files: colours, collision, night windows |
+| `scripts/world/street_plan.gd` | The list of streets. Roads, sidewalks, lights, lanes, crossings and footpaths are all worked out from it |
+| `scripts/world/city.gd`, `city_mesh.gd`, `assets/city/` | Buildings, towers, landmarks, screens, river, bridge and skyline, built at the start from lists of plots |
+| `assets/shaders/building.gdshader` | All walls in one material; rooms behind the windows; lights at night |
+| `scripts/world/street_life.gd` | Street trees, subway entrances, letter boxes, food carts, scaffolds, steam, park pond |
+| `tools/build_city.py`, `build_city.gd` | Draw the wall pictures and pack them; nothing is downloaded |
+| `scripts/world/house_models.gd`, `assets/houses/` | Houses of the suburb from model files: colours, collision, night windows |
 | `scripts/world/climate.gd`, `sky.gdshader` | Clock, sun and moon, weather, wet roads, street lamp switching |
 | `scripts/world/street_furniture.gd`, `greenery.gd` | Signs, crossings, benches, hydrants; grass, bushes, conifers |
 | `scripts/traffic/road_network.gd`, `traffic_signals.gd` | Lanes, turns and right of way; traffic lights |
@@ -215,7 +220,7 @@ uses the same code as pouring from a canister.
 - [x] 22 achievements with progress, statistics and a list of own cars on the career screen (P)
 - [x] Three more cars with all 46 working parts: Finch 900 (hatchback), Bison 4x4 (all-wheel drive estate),
       Harrier GT (rear-wheel drive coupe)
-- [x] Dealership on Main Street: display cars, new cars in ten colours, three used cars with real wear and known
+- [x] Dealership on Broadway: display cars, new cars in ten colours, three used cars with real wear and known
       faults, and selling own cars from the lot. The Bison needs level 3, the Harrier level 5 when new
 - [x] Up to four own cars, all standing in the world; any of them can be towed home
 - [x] Customers bring all four models
@@ -406,6 +411,31 @@ Dents move every layer of a panel (skin, lining, trims, badges) by the same amou
 Measured on 30 December, old and new cars alternating, three runs each, 20 views in town at 1600x900 on high: 51.6 fps on average with the
 old cars, 54.7 with the new ones, about the same number of draw calls. Pictures: `docs/cars_before_after.jpg`.
 
+## The city: complete
+
+The small town became a city in the style of New York. Garage, shops, fuel stations, test track, highway and gravel track
+stay where they were, so saved games keep working.
+
+- [x] Street grid: Broadway, 5th, 8th and Park Avenue, 42nd and 14th Street inside the highway loop; six crossings with
+      lights, double yellow lines, yellow signal heads, green street names; 48 lanes and 108 turns for traffic
+- [x] 183 buildings from fixed plots, 9 kinds of walls: brick, tenements with fire escapes, brownstones with stoops, limestone, cast iron,
+      art deco, glass, bronze and concrete; cornices, water towers, roof huts. 30 towers over 60 m, the highest 285 m
+- [x] Three landmarks in the manner of famous ones, but not copies: a stepped tower with a mast, one with a steel crown, a glass prism
+- [x] 220 shops with names, awnings and shutters; rooms and shelves are seen behind the glass, and windows light up at night
+- [x] Ten moving screens at Broadway and 5th Avenue, all with invented brands; painted advertisements on bare walls
+- [x] Park with a wood, a pond, lamps and benches; river with quay and railing, suspension bridge, skyline on the other shore
+- [x] Street trees, six subway entrances, letter boxes, newspaper boxes, hot dog carts, scaffolds, steam from manholes
+- [x] Up to 18 cars instead of 14, every third a yellow cab with a lit sign
+- [x] Cars that were held up until their light turned red now wait instead of still driving across
+- [x] Every building is solid. A save made where a house stands today brings the player and car home instead
+- [x] Test suite `city`: overlaps, free roads and footpaths, solid buildings, cabs, night lights, old saves
+
+The city is built in 0.2 s when the game starts. Measured on 30 December at 1600x900 on high, town and city alternating, three runs each,
+eight views: 65 fps on average in the old town, 53 in the city. When the laptop is hot, both are slower (36 and 29 before the last savings).
+All 99 suites passed, `traffic_1` and `traffic_3` after changes in a second run. For `traffic_1` the lowest average speed that is
+accepted went from 18 to 14 km/h, because there are six crossings with lights instead of two.
+Pictures: `docs/city_before_after.jpg`; more with `tests/screenshots.tscn -- --out=<folder> --city` (`--only=<name>` for some of them).
+
 ## Pending
 
 - Recorded motions for working on the car, kneeling, jumping and getting in and out, which are still generated
@@ -415,10 +445,12 @@ old cars, 54.7 with the new ones, about the same number of draw calls. Pictures:
 ## Known issues
 
 - Gamepads were tested with simulated events only, and they do not vibrate.
-- The `cost` test measures time and fails while the laptop runs slowly (30 December: 373 ms with an empty and
-  602 ms with a full town, the version with the old people 352 and 635 ms; limits 250 and 500). `broken_save` takes 194 s alone, but went over
+- The `cost` test measures time and fails while the laptop runs slowly (30 December: 85 ms with an empty and 156 ms with
+  a full city, but 373 and 602 ms in the town on a slow evening; limits 250 and 500). `broken_save` takes 194 s alone, but went over
   600 s in the full run: run it by itself.
-- All houses share one model, nobody can go inside, and doors, garages and windows do not open. The driveway position is fixed.
+- City buildings cannot be entered, and their walls are flat pictures with relief: window frames and shelves have no real depth
+  from very close. Subway entrances are closed and only painted downwards. The bridge cannot be driven on.
+- The eight villas left on 14th Street share one model; their doors, garages and windows do not open.
 - Faces do not move: no blinking, no expressions. Clothes and hair are stiff. In a full street the same person can appear twice.
 - Boxes of spare parts and items held in the hands were not remodelled.
 - Hands can end a little short of a part when the player works from far away, and may pass through bodywork.

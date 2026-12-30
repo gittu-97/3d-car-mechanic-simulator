@@ -82,6 +82,10 @@ func _ready() -> void:
 		await _look("62_person_back", person.to_global(Vector3(0.8, 1.4, 1.9)), person.to_global(Vector3(0, 1.0, 0)))
 		get_tree().quit()
 		return
+	if "--city" in OS.get_cmdline_user_args():
+		await _city_shots()
+		get_tree().quit()
+		return
 	if "--town" in OS.get_cmdline_user_args():
 		await _town_shots()
 		get_tree().quit()
@@ -439,6 +443,66 @@ func _car_shots() -> void:
 		await get_tree().create_timer(0.8).timeout
 		await _view("g%d_bay" % i, car, Vector3(-0.4, 1.75, -2.75), Vector3(0, 0.6, -1.25))
 		await _view("h%d_open" % i, car, Vector3(3.0, 1.9, 4.2), Vector3(0, 0.6, 0))
+
+
+## Views of the city by day and night; `--only=name` takes the matching ones.
+func _city_shots() -> void:
+	var climate := main.world.climate
+	climate.automatic = false
+	var only := ""
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--only="):
+			only = argument.trim_prefix("--only=")
+	var views := [
+		["c01_broadway_east", Vector3(-20, 1.8, 1.5), Vector3(40, 6, 0), 10.0],
+		["c02_crossing", Vector3(24, 2.2, 7.6), Vector3(56, 11, -9), 10.0],
+		["c03_avenue_north", Vector3(38, 1.7, 30), Vector3(42, 16, -90), 10.0],
+		["c04_midtown", Vector3(166, 1.7, -30), Vector3(171, 24, -150), 10.0],
+		["c05_village", Vector3(-60, 1.7, 101), Vector3(-100, 3.5, 92), 10.0],
+		["c06_stoops", Vector3(-88, 1.7, 98), Vector3(-93, 2.4, 88), 10.0],
+		["c07_shops", Vector3(-100, 1.7, 1.5), Vector3(-112, 3.2, 12), 10.0],
+		["c08_garage", Vector3(12, 1.8, 6), Vector3(-6, 3, -22), 10.0],
+		["c09_park", Vector3(-120, 1.8, -70), Vector3(40, 30, -90), 10.0],
+		["c10_highway", Vector3(303, 1.8, 40), Vector3(320, 14, -80), 10.0],
+		["c11_bridge", Vector3(330, 3, 30), Vector3(560, 30, -46), 10.0],
+		["c12_soho", Vector3(38, 1.7, 118), Vector3(52, 9, 80), 10.0],
+		["c13_eighth", Vector3(-168, 1.7, 40), Vector3(-172, 6, 110), 10.0],
+		["c14_air", Vector3(-230, 170, 260), Vector3(80, 10, -40), 10.0],
+		["c15_air_close", Vector3(-40, 70, 60), Vector3(60, 25, -30), 10.0],
+		["d01_subway", Vector3(-32, 1.75, 4.5), Vector3(-27, 1.2, 8.9), 10.0],
+		["d02_cart", Vector3(-66, 1.75, 4.6), Vector3(-62, 1.2, 8.0), 10.0],
+		["d03_pond", Vector3(-125, 2.6, -168), Vector3(-150, 0, -185), 10.0],
+		["d04_roofs", Vector3(-10, 27, 30), Vector3(-60, 17, 18), 10.0],
+		["d05_sheds", Vector3(-126, 1.7, 5.2), Vector3(-108, 2.4, 9.5), 10.0],
+		["c16_dusk", Vector3(-20, 1.8, 1.5), Vector3(40, 6, 0), 18.3],
+		["c17_night_crossing", Vector3(24, 2.2, 7.6), Vector3(56, 11, -9), 22.5],
+		["c18_night_avenue", Vector3(38, 1.7, 30), Vector3(42, 16, -90), 22.5],
+		["c19_night_air", Vector3(-230, 170, 260), Vector3(80, 10, -40), 22.5],
+		["c20_night_shops", Vector3(-100, 1.7, 1.5), Vector3(-112, 3.2, 12), 22.5]]
+	for view: Array in views:
+		if only != "" and not RegEx.create_from_string(only).search(view[0]):
+			continue
+		if climate.hours != view[3]:
+			climate.set_hours(view[3])
+			await get_tree().create_timer(1.5).timeout
+		var back: Vector3 = (view[1] - view[2]) * Vector3(1, 0, 1)
+		main.player.place(view[1] * Vector3(1, 0, 1) + back.normalized() * 4.0 + Vector3(0, 0.3, 0), view[2])
+		main.traffic.populate()
+		main.people.populate()
+		await get_tree().create_timer(1.0).timeout
+		await _look(view[0], view[1], view[2])
+	if only != "" and "cab" not in only:
+		return
+	climate.set_hours(10.0)
+	for car in main.traffic.active():
+		if car.is_cab:
+			main.player.place(car.to_global(Vector3(-3.4, 0.3, 4.0)), car.global_position)
+			_camera.global_position = car.to_global(Vector3(-2.9, 1.5, -4.6))
+			_camera.look_at(car.to_global(Vector3(0, 0.7, 0)))
+			_camera.make_current()
+			car.set_physics_process(false)
+			await _shot("e01_cab")
+			break
 
 
 func _town_shots() -> void:

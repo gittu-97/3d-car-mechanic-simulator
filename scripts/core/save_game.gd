@@ -87,9 +87,9 @@ static func erase() -> void:
 			DirAccess.remove_absolute(candidate)
 
 
-## False for places outside the town, for example far below the ground.
+## False for places outside the city, far below the ground or inside a building (saves from before it was built).
 static func is_in_town(at: Vector3) -> bool:
-	return absf(at.x) < World.HALF and absf(at.z) < World.HALF and at.y > -3.0 and at.y < 60.0
+	return absf(at.x) < World.HALF and absf(at.z) < World.HALF and at.y > -3.0 and at.y < 60.0 and not City.is_built(at, 0.4)
 
 
 static func pack_transform(value: Transform3D) -> Array:

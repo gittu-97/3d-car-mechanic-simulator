@@ -4,7 +4,7 @@ param([string[]]$Suites = @('swap_bay', 'actions', 'actions+third', 'actions_wor
         'drive', 'topspeed', 'handling', 'surfaces', 'offroad', 'offroad@finch_900', 'offroad@bison_4x4', 'offroad@harrier_gt', 'find_brakes', 'find_brakes@harrier_gt', 'crash', 'manual', 'start', 'fuel', 'oil', 'cooling',
         'electrical', 'wear', 'damage', 'effects', 'persist', 'perf', 'inventory', 'battery', 'wheels', 'fluids',
         'unfitted', 'money', 'shop', 'jobs', 'persist_jobs', 'career', 'persist_career', 'people_meet', 'shelter', 'daylight',
-        'signals', 'art', 'looks', 'bodies', 'persist_world', 'model@finch_900', 'model@marlin_1300', 'model@bison_4x4', 'model@harrier_gt', 'swap_bay@finch_900', 'swap_bay@bison_4x4', 'swap_bay@harrier_gt',
+        'signals', 'city', 'art', 'looks', 'bodies', 'persist_world', 'model@finch_900', 'model@marlin_1300', 'model@bison_4x4', 'model@harrier_gt', 'swap_bay@finch_900', 'swap_bay@bison_4x4', 'swap_bay@harrier_gt',
         'swap_body@finch_900', 'swap_body@bison_4x4', 'swap_body@harrier_gt', 'swap_under@finch_900', 'swap_under@bison_4x4', 'swap_under@harrier_gt', 'swap_corners@finch_900', 'swap_corners@bison_4x4', 'swap_corners@harrier_gt', 'cost'),
       [int]$TimeoutSeconds = 240, [int]$MaxParallel = [Math]::Max(2, [int]([Environment]::ProcessorCount / 2)))
 $root = Split-Path $PSScriptRoot -Parent

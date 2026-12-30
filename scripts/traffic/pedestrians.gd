@@ -88,37 +88,34 @@ func _link(a: Vector2, b: Vector2, kind := Kind.WALK) -> Link:
 
 
 func _build_graph() -> void:
-	var curb := World.CURB
-	var a := World.AVENUE_X
-	var c := World.CEDAR_Z
-	var cedar := curb - 0.5
-	for side: float in [-1.0, 1.0]:
-		var stops: Array[float] = [-286.0]
-		for x: float in World.ZEBRAS:
-			stops.append(x)
-		stops.append(a - curb)
-		stops.append(a + curb)
-		stops.append(286.0)
-		stops.sort()
-		for i in stops.size() - 1:
-			if not is_equal_approx(stops[i], a - curb):
-				_link(Vector2(stops[i], side * curb), Vector2(stops[i + 1], side * curb))
-		_link(Vector2(-286, c + side * cedar), Vector2(a - curb, c + side * cedar))
-		_link(Vector2(a + side * curb, curb), Vector2(a + side * curb, c - cedar))
-		# Across the avenue, beside the traffic on Main Street
-		_crossing(Vector2(a - curb, side * curb), Vector2(a + curb, side * curb), 0, 1)
-		# Across Main Street, beside the traffic on the avenue
-		_crossing(Vector2(a + side * curb, -curb), Vector2(a + side * curb, curb), 0, 0)
-	_crossing(Vector2(a - curb, c - cedar), Vector2(a + curb, c - cedar), 1, 1)
-	_crossing(Vector2(a - curb, c - cedar), Vector2(a - curb, c + cedar), 1, 0)
+	for street in StreetPlan.streets:
+		var others := StreetPlan.crossing_streets(street)
+		var end := World.LOOP.x if street.along_x else World.LOOP.y
+		for side: float in [-1.0, 1.0]:
+			var stops: Array[float] = []
+			if street.from == -end:
+				stops.append(-end + 14.0)
+			if street.to == end:
+				stops.append(end - 14.0)
+			for other in others:
+				for edge: float in [-other.curb, other.curb]:
+					if street.touches(other.at + edge):
+						stops.append(other.at + edge)
+			if street.at == 0.0 and street.along_x:
+				for x: float in World.ZEBRAS:
+					stops.append(x)
+			stops.sort()
+			for i in stops.size() - 1:
+				var middle := (stops[i] + stops[i + 1]) * 0.5
+				if not others.any(func(other: StreetPlan.Street) -> bool: return absf(other.at - middle) < 0.1 and other.goes(street.at, side)):
+					_link(street.point(stops[i], side * street.curb), street.point(stops[i + 1], side * street.curb))
+	var places := StreetPlan.junctions()
+	for crossing in StreetPlan.crossings():
+		var link := _link(crossing.a, crossing.b, Kind.SIGNAL)
+		link.signals = world.signals[places.find(crossing.junction)]
+		link.group = crossing.group
 	for zebra in _traffic.zebras:
-		_link(zebra.at + Vector2(0, -curb), zebra.at + Vector2(0, curb), Kind.ZEBRA).zebra = zebra
-
-
-func _crossing(a: Vector2, b: Vector2, junction: int, group: int) -> void:
-	var link := _link(a, b, Kind.SIGNAL)
-	link.signals = world.signals[junction]
-	link.group = group
+		_link(zebra.at + Vector2(0, -World.CURB), zebra.at + Vector2(0, World.CURB), Kind.ZEBRA).zebra = zebra
 
 
 func next_link(node: int, came: Link) -> Link:

@@ -32,7 +32,7 @@ func _ready() -> void:
 
 func show_carried() -> void:
 	at_storage = false
-	_open_with("Inventory", "Choose an item to take it in your hands. Tools and parts are sold on Main Street.")
+	_open_with("Inventory", "Choose an item to take it in your hands. Tools and parts are sold on Broadway.")
 
 
 func show_storage() -> void:

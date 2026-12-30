@@ -6,6 +6,7 @@ All of these were downloaded on 30 December 2026 and are in the game: 60 texture
   Checked on the licence pages of [Poly Haven](https://polyhaven.com/license), [ambientCG](https://docs.ambientcg.com/license/).
   The people in group 5 have the MIT licence. The cars in group 6 have the licence CC BY 4.0: **the artist must be named**,
   see [CAR_CREDITS.md](CAR_CREDITS.md) and Esc > Credits in the game.
+- The walls of the city (`assets/city/`) were drawn by the project's own tool `tools/build_city.py` and are not on this list.
 - Sizes are the exact file sizes from the sites' own catalogues.
 - Every single file with its address and size: [asset_files.csv](asset_files.csv), people: [people_files.csv](people_files.csv), cars: [car_files.csv](car_files.csv).
 

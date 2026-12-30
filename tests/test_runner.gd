@@ -3,7 +3,7 @@ extends Node
 ## Run one suite: godot --headless --fixed-fps 120 --path . res://tests/test_runner.tscn -- --suite=drive
 ## Run everything: tests/run_tests.ps1
 
-const STRIP := Vector3(-240, 0.02, 0)  ## west end of Main Street
+const STRIP := Vector3(-240, 0.02, 0)  ## west end of Broadway
 const EAST := -PI / 2.0
 
 var main: Main
@@ -235,7 +235,7 @@ func kmh() -> float:
 
 func suite_world() -> void:
 	var map := main.world.surfaces
-	check(map.kind_at(Vector3(-100, 0, 0)) == SurfaceMap.Kind.ASPHALT, "Main Street is asphalt")
+	check(map.kind_at(Vector3(-100, 0, 0)) == SurfaceMap.Kind.ASPHALT, "Broadway is asphalt")
 	check(map.kind_at(Vector3(300, 0, 100)) == SurfaceMap.Kind.ASPHALT, "east highway is asphalt")
 	check(map.kind_at(Vector3(0, 0, -220)) == SurfaceMap.Kind.ASPHALT, "north highway is asphalt")
 	check(map.kind_at(Vector3(-100, 0, -50)) == SurfaceMap.Kind.GRASS, "field is grass")
@@ -652,7 +652,7 @@ func suite_offroad() -> void:
 
 
 func suite_crash() -> void:
-	# House wall at 21 m north of Main Street
+	# House wall at 21 m north of Broadway
 	var hits: Array[float] = []
 	car.impact.connect(func(delta: float) -> void: hits.append(delta))
 	await drive_from(Vector3(-240, 0.02, 0), EAST)
@@ -2523,7 +2523,7 @@ func suite_shelter() -> void:
 
 func suite_signals() -> void:
 	var network := main.world.network
-	check(network.lanes.size() == 22 and network.turns.size() == 48, "%d lanes and %d turns" % [network.lanes.size(), network.turns.size()])
+	check(network.lanes.size() == 48 and network.turns.size() == 108, "%d lanes and %d turns" % [network.lanes.size(), network.turns.size()])
 	var off_road := 0
 	for lane in network.lanes + network.turns:
 		for p in lane.points:
@@ -2553,6 +2553,78 @@ func suite_signals() -> void:
 	check(main.world.get_node("Streets").signs > 40, "%d road signs" % main.world.get_node("Streets").signs)
 
 
+func suite_city() -> void:
+	var city := main.world.city
+	var network := main.world.network
+	print("    built in %d ms, %d shops" % [city.build_ms, city.shops])
+	check(City.footprints.size() > 180 and city.kinds.size() >= 9, "%d buildings with %d kinds of walls" % [City.footprints.size(), city.kinds.size()])
+	check(city.heights.max() > 250.0 and city.heights.filter(func(high: float) -> bool: return high > 60.0).size() > 20, "a skyline: %.0f m high, %d towers" % [city.heights.max(), city.heights.filter(func(high: float) -> bool: return high > 60.0).size()])
+	check(city.shops > 150 and city.screens.size() == 10, "shops on the ground floors, screens at the big crossing")
+	var overlaps := 0
+	for i in City.footprints.size():
+		for k in i:
+			overlaps += int(City.footprints[i].grow(-0.05).intersects(City.footprints[k]))
+	check(overlaps == 0, "no building stands in another (%d)" % overlaps)
+	# Streets, paths and the places of the player stay free
+	var closest := INF
+	for lane in network.lanes + network.turns:
+		for i in lane.points.size() - 1:
+			for f: float in [0.0, 0.25, 0.5, 0.75]:
+				var p := lane.points[i].lerp(lane.points[i + 1], f)
+				for area in City.footprints:
+					closest = minf(closest, p.distance_to(p.clamp(area.position, area.end)))
+	check(closest > 4.0, "houses keep %.1f m from the lanes" % closest)
+	var built_over := 0
+	for i in 3:
+		built_over += int(City.is_built(main.world.garage.parking_spot(float(i)).origin, 3.0))
+	for station in main.world.stations:
+		built_over += int(City.is_built(station.global_position, 4.0))
+	for area in main.world.driveways + ([World.PAD] as Array[Rect2]):
+		for house in City.footprints:
+			built_over += int(house.grow(-0.1).intersects(area))
+	check(built_over == 0, "garage, shops, stations and test track are not built over (%d)" % built_over)
+	var space := player.get_world_3d().direct_space_state
+	var man := CapsuleShape3D.new()
+	man.radius = 0.28
+	man.height = 1.5
+	var blocked := []
+	for link in main.people.links:
+		var ends := [main.people.nodes[link.a], main.people.nodes[link.b]]
+		var steps := int(ends[0].distance_to(ends[1]) / 0.7) + 1
+		for i in steps + 1:
+			var p: Vector2 = ends[0].lerp(ends[1], float(i) / steps)
+			var query := PhysicsShapeQueryParameters3D.new()
+			query.shape = man
+			query.transform.origin = Vector3(p.x, 1.1, p.y)
+			query.collision_mask = Layers.WORLD
+			if not space.intersect_shape(query, 1).is_empty():
+				blocked.append(p.snappedf(0.1))
+	check(blocked.is_empty(), "nothing stands in the way of people (%d places %s)" % [blocked.size(), blocked.slice(0, 5)])
+	var through := 0
+	for area in City.footprints:
+		var middle := area.get_center()
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(middle.x, 400, middle.y), Vector3(middle.x, 1, middle.y), Layers.WORLD))
+		through += int(not hit)
+	check(through == 0, "every building is solid (%d are not)" % through)
+	# Life in the streets
+	var life: StreetLife = main.world.get_node("StreetLife")
+	check(life.trees > 60 and life.subways == 6, "%d street trees, %d subway entrances" % [life.trees, life.subways])
+	await _start_traffic(1.0)
+	var cabs := main.traffic.cars.filter(func(one: TrafficCar) -> bool: return one.is_cab)
+	check(cabs.size() == Traffic.MOST / 3 and cabs.all(func(one: TrafficCar) -> bool: return one.get_node("TaxiSign").position.y > 1.2), "%d yellow cabs with a sign on the roof" % cabs.size())
+	# Lights at night
+	main.world.climate.automatic = false
+	main.world.climate.set_hours(12.0)
+	await seconds(1.2)
+	var by_day: float = CityMesh.wall_material().get_shader_parameter(&"night")
+	main.world.climate.set_hours(23.0)
+	await seconds(1.2)
+	check(by_day < 0.05 and CityMesh.wall_material().get_shader_parameter(&"night") > 0.95, "windows are lit at night only")
+	# A game that was saved where a house stands today
+	var inside := City.footprints[0].get_center()
+	check(not SaveGame.is_in_town(Vector3(inside.x, 0.5, inside.y)) and SaveGame.is_in_town(Vector3(0, 0.5, -22)) and SaveGame.is_in_town(Vector3(0, 0.5, 5)), "nobody is put inside a building")
+
+
 func _start_traffic(share: float) -> void:
 	Settings.traffic = share
 	Settings.commit()
@@ -2573,7 +2645,7 @@ func suite_traffic_3() -> void:
 
 
 func suite_traffic_4() -> void:
-	await _watch_traffic(44, Vector3(190, 0.2, 12), 18.0)
+	await _watch_traffic(44, Vector3(190, 0.2, 8.5), 18.0)
 
 
 func _watch_traffic(seed_of: int, place: Vector3, hour: float) -> void:
@@ -2627,7 +2699,7 @@ func _watch_traffic(seed_of: int, place: Vector3, hour: float) -> void:
 	check(overlaps == 0 and crashed == 0, "nobody collides (%d overlaps, %d crashes)" % [overlaps, crashed])
 	check(red == 0, "nobody runs a red light (%d)" % red)
 	check(turns.size() >= 4, "%d different turns used" % turns.size())
-	check(distance / moving > 5.0, "traffic flows: %.0f km/h on average" % (distance / moving * 3.6))
+	check(distance / moving > 4.0, "traffic flows: %.0f km/h on average" % (distance / moving * 3.6))
 	check(longest < 45.0, "longest wait at a crossing %.0f s" % longest)
 	check(off == 0, "all stay on the road (%d)" % off)
 	await _start_traffic(0.0)
@@ -2635,12 +2707,12 @@ func _watch_traffic(seed_of: int, place: Vector3, hour: float) -> void:
 	check(main.traffic.cars.is_empty() and main.people.walkers.is_empty(), "the setting switches traffic off")
 
 
-## One traffic car on the eastbound lane of Main Street at the given x.
+## One traffic car on the eastbound lane of Broadway at the given x.
 func _one_car(x: float) -> TrafficCar:
 	await _start_traffic(1.0 / Traffic.MOST)
 	var one := main.traffic.cars[0]
 	for lane in main.world.network.lanes:
-		if lane.points[0].x < -280 and absf(lane.points[0].y - 2.15) < 0.1 and lane.points[-1].y < 5.0 and lane.points[-1].x > 0.0:
+		if absf(lane.points[0].y - 2.15) < 0.1 and absf(lane.points[-1].y - 2.15) < 0.1 and lane.points[0].x < x and lane.points[-1].x > x:
 			one.start(lane, x - lane.points[0].x)
 	await seconds(0.1)
 	return one
@@ -2648,9 +2720,9 @@ func _one_car(x: float) -> TrafficCar:
 
 func suite_traffic_meets() -> void:
 	# A parked car in the lane
-	car.teleport(Transform3D(Basis(Vector3.UP, EAST), Vector3(-150, 0.02, 2.15)))
-	player.place(Vector3(-150, 0.2, 12), Vector3(-160, 1, 0))
-	var one := await _one_car(-225)
+	car.teleport(Transform3D(Basis(Vector3.UP, EAST), Vector3(-70, 0.02, 2.15)))
+	player.place(Vector3(-70, 0.2, 9), Vector3(-80, 1, 0))
+	var one := await _one_car(-145)
 	var least := INF
 	var stopped := false
 	var passed := -1.0
@@ -2661,7 +2733,7 @@ func suite_traffic_meets() -> void:
 		if Traffic.boxes_touch(one, car, 0.0):
 			least = 0.0
 		stopped = stopped or one.speed < 0.2
-		if one.global_position.x > -138.0 and absf(one.lateral) < 0.1:
+		if one.global_position.x > -58.0 and absf(one.lateral) < 0.1:
 			passed = i / 120.0
 			break
 	check(stopped and least > 0.0, "stops behind a parked car")
@@ -2677,11 +2749,11 @@ func suite_traffic_meets() -> void:
 	await seconds(3.0)
 	check(one.speed > 1.0, "and drives on when the road is free")
 	# The player crashes into it
-	one = await _one_car(-190)
+	one = await _one_car(-130)
 	await seconds(0.2)
 	one.speed = 0.0
-	await drive_from(Vector3(-160, 0.02, 2.15), PI / 2.0)
-	one.start(one.lane, -190.0 - one.lane.points[0].x)
+	await drive_from(Vector3(-100, 0.02, 2.15), PI / 2.0)
+	one.start(one.lane, -130.0 - one.lane.points[0].x)
 	launch(12.0, 2)
 	var hits: Array[float] = []
 	car.impact.connect(func(delta: float) -> void: hits.append(delta))
@@ -3643,7 +3715,7 @@ func _wheel_gap(rig: CharacterRig) -> float:
 func suite_houses() -> void:
 	var houses := get_tree().get_nodes_in_group(&"houses")
 	var built := main.world.house_models
-	check(built.models.size() >= 1 and houses.size() > 40, "%d houses from %d model(s)" % [houses.size(), built.models.size()])
+	check(built.models.size() >= 1 and houses.size() >= 8, "%d houses from %d model(s)" % [houses.size(), built.models.size()])
 	var villa := built.models[0]
 	check(villa.has_collision and villa.bounds.size.x > 12.0 and villa.bounds.size.x < 16.0 and villa.bounds.size.y > 6.0, "size %s" % villa.bounds.size.snappedf(0.1))
 	var triangles := {}

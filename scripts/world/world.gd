@@ -1,20 +1,20 @@
 class_name World
 extends Node3D
-## Builds the town: terrain, roads, houses, trees, the garage and the proving ground.
+## Builds the city: terrain, roads (StreetPlan), buildings (City), trees, the garage and the proving ground.
 ## The ground is one flat collider at y = 0; road type comes from the SurfaceMap.
 
 const HALF := 440
 const LOOP := Vector2(300, 220)
 const LOOP_RADIUS := 60.0
-const AVENUE_X := 40.0
-const CEDAR_Z := 100.0
+const AVENUE_X := 40.0  ## 5th Avenue
+const CEDAR_Z := 100.0  ## 14th Street
 const PAD := Rect2(110, 50, 120, 100)
 const PAD_ROAD_X := 170.0
-const STATION_X := 90.0  ## house plots on the north side of Main Street used by businesses
+const STATION_X := 90.0  ## plots on the north side of Broadway used by businesses
 const SHOP_X := -150.0
-const DEALER_X := -75.0  ## takes two plots
+const DEALER_X := -75.0
 const CURB := 5.65  ## distance of the sidewalk's middle from the middle of the road
-const ZEBRAS := [-112.0, -28.0, 128.0]  ## crossings without lights on Main Street
+const ZEBRAS := [-112.0, -28.0, 128.0]  ## crossings without lights on Broadway
 
 var surfaces := SurfaceMap.new(HALF)
 var climate: Climate
@@ -27,6 +27,8 @@ var shop: PartsShop
 var dealership: Dealership
 var stations: Array[FuelStation] = []
 var house_models: HouseModels
+var standing: Array[Vector3] = []  ## things on the pavements: x, radius, z
+var city := City.new()
 var _rng := RandomNumberGenerator.new()
 var _asphalt: StandardMaterial3D
 var _concrete: StandardMaterial3D
@@ -34,7 +36,7 @@ var _pavement: StandardMaterial3D
 var _ground := Surfaces.ground()
 var _hedges: Array[Transform3D] = []
 var _window_glow: Array[StandardMaterial3D] = []
-var _lamp_glow := MeshBuilder.glow(Color(1.0, 0.86, 0.62), 0.0)
+var lamp_glow := MeshBuilder.glow(Color(1.0, 0.86, 0.62), 0.0)
 var _night_lights: Array[Light3D] = []
 var _white := MeshBuilder.material(Color(0.82, 0.82, 0.78), 0.85)
 var _statics: StaticBody3D
@@ -45,7 +47,7 @@ func _ready() -> void:
 	_asphalt = Surfaces.make(&"asphalt")
 	_asphalt.vertex_color_use_as_albedo = true  # wheel tracks and dusty edges
 	_concrete = Surfaces.make(&"concrete")
-	_pavement = Surfaces.make(&"pavement")
+	_pavement = Surfaces.make(&"pavement", Color(0.8, 0.84, 0.88))
 	_statics = StaticBody3D.new()
 	_statics.name = "Statics"
 	_statics.collision_layer = Layers.WORLD
@@ -65,7 +67,11 @@ func _ready() -> void:
 	add_child(garage)
 	_build_proving_ground()
 	_build_businesses()
+	city.name = "City"
+	city.world = self
+	city.plan()
 	_build_houses()
+	add_child(city)
 	_build_trees()
 	for area in driveways:
 		surfaces.stamp_rect(area.get_center(), area.size, SurfaceMap.Kind.CONCRETE)
@@ -73,10 +79,14 @@ func _ready() -> void:
 		surfaces.stamp_rect(area.get_center(), area.size, SurfaceMap.Kind.CONCRETE)
 	_build_lamps()
 	network = RoadNetwork.new()
-	for at: Vector2 in [Vector2(AVENUE_X, 0), Vector2(AVENUE_X, CEDAR_Z)]:
+	for at in StreetPlan.junctions():
 		var lights := TrafficSignals.new()
 		lights.position = Vector3(at.x, 0, at.y)
-		lights.has_east = at.y == 0.0
+		for street in StreetPlan.streets:
+			for side: float in [-1.0, 1.0]:
+				var here := at.x if street.along_x else at.y
+				if is_equal_approx(street.at, at.y if street.along_x else at.x) and street.touches(here) and street.goes(here, side):
+					lights.arms.append(Vector3(side, 0, 0) if street.along_x else Vector3(0, 0, side))
 		add_child(lights)
 		signals.append(lights)
 		network.set_signals(at, lights)
@@ -84,6 +94,10 @@ func _ready() -> void:
 	streets.name = "Streets"
 	streets.world = self
 	add_child(streets)
+	var life := StreetLife.new()
+	life.name = "StreetLife"
+	life.world = self
+	add_child(life)
 	var greenery := Greenery.new()
 	greenery.name = "Greenery"
 	greenery.surfaces = surfaces
@@ -148,16 +162,7 @@ func _build_ground() -> void:
 	add_child(body)
 
 	var grass := MeshBuilder.new()
-	grass.patch(func(u: float, v: float) -> Vector3: return Vector3((u - 0.5) * 1000, -0.02, (v - 0.5) * 1000), 10, 10)
-	# Rolling hills hide the edge of the map
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.01
-	grass.patch(func(u: float, v: float) -> Vector3:
-		var angle := u * TAU
-		var radius := lerpf(470.0, 780.0, v)
-		var flat := Vector3(cos(angle), 0, sin(angle)) * radius
-		var height := (34.0 + noise.get_noise_2d(flat.x, flat.z) * 45.0) * smoothstep(0.0, 0.6, v)
-		return flat + Vector3(0, height - 0.5, 0), 120, 12)
+	grass.patch(func(u: float, v: float) -> Vector3: return Vector3((u - 0.5) * 2.0 * City.SHORE, -0.02, (v - 0.5) * 2.0 * City.SHORE), 10, 10)
 	grass.instance(_ground, self, "Grass")
 	for side: float in [-1.0, 1.0]:
 		add_solid(Vector3(2, 30, 2 * HALF), Vector3(side * (HALF - 5), 15, 0))
@@ -169,18 +174,22 @@ func _build_ground() -> void:
 func _build_roads() -> void:
 	var road := MeshBuilder.new()
 	var paint := MeshBuilder.new()
+	var yellow := MeshBuilder.new()
 	var gravel := MeshBuilder.new()
 	var loop := loop_points()
 	_road(road, paint, loop, 13.0, true)
-	_road(road, paint, _line(Vector2(-LOOP.x, 0), Vector2(LOOP.x, 0)), 9.0)
-	_road(road, paint, _line(Vector2(AVENUE_X, -LOOP.y), Vector2(AVENUE_X, LOOP.y)), 9.0)
-	_road(road, paint, _line(Vector2(-LOOP.x, CEDAR_Z), Vector2(AVENUE_X, CEDAR_Z)), 8.0)
+	for street in StreetPlan.streets:
+		_road(road, yellow, _line(street.point(street.from), street.point(street.to)), street.width, false, true)
 	_road(road, paint, _line(Vector2(PAD_ROAD_X, 0), Vector2(PAD_ROAD_X, PAD.position.y)), 8.0)
 
 	# Clean asphalt over the crossings hides overlapping lane markings
-	for j: Array in [[AVENUE_X, 0, 13, 13], [-LOOP.x, 0, 13, 13], [LOOP.x, 0, 13, 13], [AVENUE_X, -LOOP.y, 13, 13],
-			[AVENUE_X, LOOP.y, 13, 13], [-LOOP.x, CEDAR_Z, 13, 12], [AVENUE_X, CEDAR_Z, 9, 12], [PAD_ROAD_X, 0, 12, 9]]:
-		_flat(road, Vector2(j[0], j[1]), Vector2(j[2], j[3]), 0.012)
+	for at in StreetPlan.junctions():
+		var smaller := 9.0 if at.x == PAD_ROAD_X and at.y == 0.0 else 13.0
+		_flat(road, at, Vector2(9 if at.y == CEDAR_Z and at.x == AVENUE_X else 13, 12 if at.y == CEDAR_Z else smaller), 0.012)
+	for street in StreetPlan.streets:
+		for end: float in [street.from, street.to]:
+			if absf(end) == (LOOP.x if street.along_x else LOOP.y):
+				_flat(road, street.point(end), Vector2(13, 13), 0.012)
 
 	var trail := PackedVector2Array()
 	for i in 171:
@@ -190,10 +199,12 @@ func _build_roads() -> void:
 	_ribbon(gravel, trail, false, -3.5, 3.5, -0.006)
 	_stamp(trail, 7.0, SurfaceMap.Kind.GRAVEL)
 	_stamp(loop, 13.0, SurfaceMap.Kind.ASPHALT)
-	_stamp(_line(Vector2(AVENUE_X, -LOOP.y), Vector2(AVENUE_X, LOOP.y)), 9.0, SurfaceMap.Kind.ASPHALT)
+	for street in StreetPlan.streets:
+		_stamp(_line(street.point(street.from), street.point(street.to)), street.width, SurfaceMap.Kind.ASPHALT)
 
 	road.instance(_asphalt, self, "Roads")
 	paint.instance(_white, self, "RoadMarkings")
+	yellow.instance(MeshBuilder.material(Color(0.78, 0.52, 0.06), 0.8), self, "YellowLines")
 	gravel.instance(Surfaces.make(&"gravel"), self, "GravelTrack")
 
 
@@ -211,7 +222,7 @@ static func _line(a: Vector2, b: Vector2) -> PackedVector2Array:
 	return PackedVector2Array([a, b])
 
 
-func _road(road: MeshBuilder, paint: MeshBuilder, points: PackedVector2Array, width: float, closed := false) -> void:
+func _road(road: MeshBuilder, paint: MeshBuilder, points: PackedVector2Array, width: float, closed := false, street := false) -> void:
 	var half := width * 0.5
 	# Dusty edges, lanes polished dark by the tires, oil in the middle of each lane
 	var lane := half * 0.5
@@ -220,8 +231,10 @@ func _road(road: MeshBuilder, paint: MeshBuilder, points: PackedVector2Array, wi
 	for i in stops.size() - 1:
 		_ribbon(road, points, closed, stops[i][0], stops[i + 1][0], 0.0, stops[i][1], stops[i + 1][1])
 	for side: float in [-1.0, 1.0]:
-		_ribbon(paint, points, closed, side * (half - 0.35) - 0.06, side * (half - 0.35) + 0.06, 0.006)
-	_dashes(paint, points, closed)
+		var line := 0.13 if street else half - 0.35  # double yellow line, or the edges of a highway
+		_ribbon(paint, points, closed, side * line - 0.06, side * line + 0.06, 0.006)
+	if not street:
+		_dashes(paint, points, closed)
 	_stamp(points, width, SurfaceMap.Kind.ASPHALT)
 
 
@@ -279,27 +292,44 @@ func _flat(builder: MeshBuilder, center: Vector2, size: Vector2, y: float) -> vo
 func _build_sidewalks() -> void:
 	var walk := MeshBuilder.new()
 	var kerb := MeshBuilder.new()
-	var corner := 5.65
-	for side: float in [-1.0, 1.0]:
-		var gaps: Array[Vector2] = [Vector2(AVENUE_X - corner + 1.15, AVENUE_X + corner - 1.15)]
-		if side < 0:
-			gaps = [Vector2(SHOP_X - 7, SHOP_X + 7), Vector2(DEALER_X - 20, DEALER_X + 20), Vector2(-5, 5), gaps[0], Vector2(STATION_X - 11, STATION_X + 11)]
-		else:
-			gaps.append(Vector2(PAD_ROAD_X - 8, PAD_ROAD_X + 8))
-		_sidewalk_row(walk, kerb, side * CURB, side, Vector2(-288, 288), gaps)
-		# Avenue between Main Street and Cedar Road
-		_sidewalk(walk, kerb, Rect2(AVENUE_X + side * CURB - 1.15, CURB + 1.15, 2.3, CEDAR_Z - 2.0 * CURB - 2.3), true, side)
-		_sidewalk_row(walk, kerb, CEDAR_Z + side * (CURB - 0.5), side, Vector2(-288, AVENUE_X - corner + 1.15), [])
-	_sidewalk(walk, kerb, Rect2(AVENUE_X + CURB - 1.15, CEDAR_Z - CURB - 1.15, 2.3, 2.0 * CURB + 2.3), true, 1.0)
+	for street in StreetPlan.streets:
+		for side: float in [-1.0, 1.0]:
+			var gaps: Array[Vector2] = []
+			var span := Vector2(street.from, street.to)
+			for other in StreetPlan.crossing_streets(street):
+				# Streets along X keep the corners
+				var reach := other.width * 0.5 if street.along_x else other.curb + 1.15
+				if other.at < street.from + 1.0:
+					span.x += reach
+				elif other.at > street.to - 1.0:
+					span.y -= reach
+				elif other.goes(street.at, side):
+					gaps.append(Vector2(other.at - reach, other.at + reach))
+			var end := LOOP.x if street.along_x else LOOP.y
+			if span.x == -end:
+				span.x += 12.0
+			if span.y == end:
+				span.y -= 12.0
+			if street.at == 0.0 and street.along_x:
+				if side < 0.0:
+					gaps.append_array([Vector2(SHOP_X - 7, SHOP_X + 7), Vector2(DEALER_X - 20, DEALER_X + 20), Vector2(-5, 5), Vector2(STATION_X - 11, STATION_X + 11)])
+				else:
+					gaps.append(Vector2(PAD_ROAD_X - 8, PAD_ROAD_X + 8))
+			gaps.sort()
+			gaps.append(Vector2(span.y, span.y))
+			var start := span.x
+			for gap in gaps:
+				var middle := street.at + side * street.curb
+				var area := Rect2(start, middle - 1.15, gap.x - start, 2.3) if street.along_x else Rect2(middle - 1.15, start, 2.3, gap.x - start)
+				_sidewalk(walk, kerb, area, not street.along_x, side)
+				start = gap.y
+	for area: Rect2 in City.APRONS:  # up to the houses
+		var middle := area.get_center()
+		walk.box(Vector3(middle.x, 0.05, middle.y), Vector3(area.size.x, 0.14, area.size.y))
+		add_solid(Vector3(area.size.x, 0.14, area.size.y), Vector3(middle.x, 0.05, middle.y))
+		sidewalks.append(area)
 	walk.instance(_pavement, self, "Sidewalks")
 	kerb.instance(Surfaces.make(&"concrete", Color(1.25, 1.25, 1.22)), self, "Kerbs")
-
-
-func _sidewalk_row(walk: MeshBuilder, kerb: MeshBuilder, z: float, side: float, span: Vector2, gaps: Array[Vector2]) -> void:
-	var start := span.x
-	for gap: Vector2 in gaps + ([Vector2(span.y, span.y)] as Array[Vector2]):
-		_sidewalk(walk, kerb, Rect2(start, z - 1.15, gap.x - start, 2.3), false, side)
-		start = gap.y
 
 
 ## `side` tells on which side of its road it lies; the kerb goes to the other edge.
@@ -440,16 +470,9 @@ func _cone(cone_mesh: ArrayMesh, at: Vector3) -> void:
 
 func _build_houses() -> void:
 	var spots: Array[Vector3] = []  # x, z, facing (+1 = front towards +Z)
-	for x in range(-270, 271, 30):
-		if absf(x - AVENUE_X) < 24.0:
-			continue
-		if absf(x) > 20.0:
-			spots.append(Vector3(x, -21, 1))
-		if absf(x - PAD_ROAD_X) > 16.0:
-			spots.append(Vector3(x, 21, -1))
-		if x < 20:
-			spots.append(Vector3(x, CEDAR_Z + 20, -1))
-			spots.append(Vector3(x, CEDAR_Z - 20, 1))
+	for x: float in [-279.0, -256.0, -233.0, -210.0]:  # what is left of the old suburb
+		spots.append(Vector3(x, CEDAR_Z + 20, -1))
+		spots.append(Vector3(x, CEDAR_Z - 20, 1))
 	var palette := [Color(0.72, 0.66, 0.55), Color(0.6, 0.3, 0.22), Color(0.78, 0.76, 0.72), Color(0.45, 0.53, 0.56), Color(0.68, 0.56, 0.4)]
 	var walls: Array[MeshBuilder] = []
 	for color: Color in palette:
@@ -461,10 +484,6 @@ func _build_houses() -> void:
 	house_models = HouseModels.new()
 	var paving := MeshBuilder.new()
 	for i in spots.size():
-		if spots[i].z > 0.0 and spots[i].y == -21.0 and spots[i].x in [STATION_X, SHOP_X, DEALER_X - 15, DEALER_X + 15]:
-			for skipped in 4:
-				_rng.randf()  # the other houses keep their looks
-			continue
 		var at := Vector3(spots[i].x + _rng.randf_range(-3, 3), 0, spots[i].y)
 		if not house_models.models.is_empty():
 			_model_house(paving, extras, at, spots[i].z, i)
@@ -506,6 +525,8 @@ func _model_house(paving: MeshBuilder, extras: MeshBuilder, at: Vector3, facing:
 	surfaces.stamp_rect(Vector2(at.x, at.z), Vector2(size.x + 2, size.z + 2), SurfaceMap.Kind.CONCRETE)
 	var side := 1.0 if (index / 4) % 2 == 0 else -1.0
 	var house := house_models.build(index, at, facing, side)
+	for palm: Node in house.find_children("Palms*", "MeshInstance3D", true, false):
+		palm.queue_free()  # they do not grow in New York
 	add_child(house)
 	var bounds := house_models.models[index % house_models.models.size()].bounds
 	var road_z := (0.0 if absf(at.z) < 50.0 else CEDAR_Z) - facing * (CURB + 1.15 if absf(at.z) < 50.0 else CURB + 0.65)
@@ -611,13 +632,28 @@ func _build_trees() -> void:
 	shape.radius = 0.22
 	shape.height = 3.0
 	var tries := 0
-	while places.size() < 520 and tries < 6000:
+	while places.size() < 430 and tries < 6000:
 		tries += 1
 		var p := Vector2(_rng.randf_range(-425, 425), _rng.randf_range(-425, 425))
 		if not surfaces.is_open_grass(p, 4):
 			continue
 		var grow := _rng.randf_range(0.8, 1.6)
 		places.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * grow), Vector3(p.x, -0.05, p.y)))
+		var node := CollisionShape3D.new()
+		node.shape = shape
+		node.position = Vector3(p.x, 1.5, p.y)
+		_statics.add_child(node)
+	# The park is a small wood, open towards the houses
+	var wild := RandomNumberGenerator.new()
+	wild.seed = 1858
+	tries = 0
+	var most := places.size() + 260
+	while places.size() < most and tries < 3000:
+		tries += 1
+		var p := Vector2(wild.randf_range(-292, 26), wild.randf_range(-206, -62))
+		if not surfaces.is_open_grass(p, 3):
+			continue
+		places.append(Transform3D(Basis(Vector3.UP, wild.randf() * TAU).scaled(Vector3.ONE * wild.randf_range(0.9, 2.1)), Vector3(p.x, -0.05, p.y)))
 		var node := CollisionShape3D.new()
 		node.shape = shape
 		node.position = Vector3(p.x, 1.5, p.y)
@@ -639,10 +675,18 @@ func _build_lamps() -> void:
 	for x in range(-270, 20, 48):
 		var side := 1.0 if ((x + 270) / 48) % 2 == 0 else -1.0
 		_lamp(pole, heads, Vector3(x, 0, CEDAR_Z + side * 6.0), Vector3(0, 0, -side))
-	for z: float in [30.0, 65.0]:
-		_lamp(pole, heads, Vector3(AVENUE_X + 6.4, 0, z), Vector3(-1, 0, 0))
+	for street in StreetPlan.streets:
+		if street.at == 0.0 and street.along_x or street.at == CEDAR_Z:
+			continue
+		var side := 1.0
+		for s in range(int(street.from) + 26, int(street.to) - 10, 38):
+			if StreetPlan.crossing_streets(street).any(func(other: StreetPlan.Street) -> bool: return absf(other.at - s) < 13.0):
+				continue
+			var foot := street.point(s, side * (street.curb + 0.75))
+			_lamp(pole, heads, Vector3(foot.x, 0, foot.y), Vector3(0, 0, -side) if street.along_x else Vector3(-side, 0, 0))
+			side = -side
 	pole.instance(MeshBuilder.material(Color(0.25, 0.27, 0.28), 0.5, 0.6), self, "StreetLamps")
-	heads.instance(_lamp_glow, self, "LampGlass")
+	heads.instance(lamp_glow, self, "LampGlass")
 	for station in stations:
 		for x: float in [-3.0, 3.0]:
 			var light := OmniLight3D.new()
@@ -654,6 +698,7 @@ func _build_lamps() -> void:
 
 
 func _lamp(pole: MeshBuilder, heads: MeshBuilder, base: Vector3, over: Vector3) -> void:
+	standing.append(Vector3(base.x, 0.3, base.z))
 	pole.tube(PackedVector3Array([base, base + Vector3(0, 5.6, 0), base + Vector3(0, 6.1, 0) + over * 0.5, base + Vector3(0, 6.2, 0) + over * 1.7]), 0.06)
 	var size := Vector3(0.25, 0.1, 0.25) + over.abs() * 0.45
 	pole.box(base + Vector3(0, 6.18, 0) + over * 2.0, size)
@@ -674,8 +719,13 @@ func _lamp(pole: MeshBuilder, heads: MeshBuilder, base: Vector3, over: Vector3) 
 	_night_lights.append(light)
 
 
+func add_night_light(light: Light3D) -> void:
+	add_child(light)
+	_night_lights.append(light)
+
+
 func _switch_lamps(on: bool) -> void:
-	_lamp_glow.emission_energy_multiplier = 5.0 if on else 0.0
+	lamp_glow.emission_energy_multiplier = 5.0 if on else 0.0
 	for light in _night_lights:
 		light.visible = on
 	for i in _window_glow.size():

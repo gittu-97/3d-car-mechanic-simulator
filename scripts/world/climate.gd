@@ -303,10 +303,10 @@ func _refresh() -> void:
 	_sky.set_shader_parameter("cover", clouds)
 	_sky.set_shader_parameter("drift", Vector2(day * 24.0 + hours, (day * 24.0 + hours) * 0.4) * 0.09)
 
-	_env.ambient_light_color = Color(0.42, 0.52, 0.8).lerp(Color(0.86, 0.86, 0.84), daylight)
-	_env.ambient_light_energy = lerpf(0.36, 0.68, daylight) * lerpf(1.0, 0.92, gloom)
+	_env.ambient_light_color = Color(0.62, 0.6, 0.68).lerp(Color(0.86, 0.86, 0.84), daylight)
+	_env.ambient_light_energy = lerpf(0.5, 0.68, daylight) * lerpf(1.0, 0.92, gloom)
 	_env.fog_light_color = horizon
-	_env.fog_density = 0.0011 + 0.0035 * rain + 0.024 * fog * fog
+	_env.fog_density = 0.0009 + 0.0035 * rain + 0.024 * fog * fog
 	_env.fog_sky_affect = 0.92 * fog + 0.3 * rain
 	for property: StringName in [&"ambient_light_color", &"ambient_light_energy", &"fog_light_color", &"fog_density", &"fog_sky_affect"]:
 		mirror_environment.set(property, _env.get(property))

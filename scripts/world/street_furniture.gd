@@ -38,13 +38,8 @@ func _zebra(center: Vector2, width: float, along_x: bool) -> void:
 
 
 func _mark_junctions() -> void:
-	var a := World.AVENUE_X
-	var c := World.CEDAR_Z
-	for z: float in [-World.CURB, World.CURB, c - World.CURB]:
-		_zebra(Vector2(a, z), 8.4, true)
-	for x: float in [a - World.CURB, a + World.CURB]:
-		_zebra(Vector2(x, 0), 8.4, false)
-	_zebra(Vector2(a - World.CURB, c), 7.4, false)
+	for crossing in StreetPlan.crossings():
+		_zebra((crossing.a + crossing.b) * 0.5, crossing.width - 0.6, crossing.a.y == crossing.b.y)
 	for x: float in World.ZEBRAS:
 		_zebra(Vector2(x, 0), 8.4, false)
 	# Stop lines where lanes end
@@ -73,7 +68,7 @@ func _place_signs() -> void:
 			[Vector2(-loop.x + 9.5, c), west, 6.7, &"stop"],
 			[Vector2(World.PAD_ROAD_X, 11), north, 5.0, &"yield"],
 			[Vector2(-272, 0), east, 7.1, &"limit", "50"], [Vector2(272, 0), west, 7.1, &"limit", "50"],
-			[Vector2(a, -196), south, 5.4, &"limit", "50"], [Vector2(a, 196), north, 5.4, &"limit", "50"],
+			[Vector2(a, -196), south, 7.1, &"limit", "50"], [Vector2(a, 196), north, 7.1, &"limit", "50"],
 			[Vector2(-272, c), east, 6.7, &"limit", "50"],
 			[Vector2(75, -loop.y), east, 7.7, &"limit", "80"], [Vector2(5, -loop.y), west, 7.7, &"limit", "80"],
 			[Vector2(75, loop.y), east, 7.7, &"limit", "80"], [Vector2(5, loop.y), west, 7.7, &"limit", "80"],
@@ -84,8 +79,11 @@ func _place_signs() -> void:
 			[Vector2(loop.x, 125), south, 7.7, &"curve"], [Vector2(loop.x, -125), north, 7.7, &"curve"],
 			[Vector2(-loop.x, -125), north, 7.7, &"curve"], [Vector2(-loop.x, 145), south, 7.7, &"curve"],
 			[Vector2(-24, 0), east, 7.1, &"lights"], [Vector2(104, 0), west, 7.1, &"lights"],
-			[Vector2(a, -62), south, 5.4, &"lights"], [Vector2(a, 160), north, 5.4, &"lights"],
+			[Vector2(a, -62), south, 7.1, &"lights"], [Vector2(a, 160), north, 7.1, &"lights"],
 			[Vector2(-26, c), east, 6.7, &"lights"],
+			[Vector2(170, -210.5), north, 5.4, &"stop"], [Vector2(-170, 210.5), south, 5.4, &"stop"], [Vector2(290.5, -75), east, 5.4, &"stop"],
+			[Vector2(170, -196), south, 7.1, &"limit", "50"], [Vector2(-170, 196), north, 7.1, &"limit", "50"], [Vector2(272, -75), west, 7.1, &"limit", "50"],
+			[Vector2(-232, 0), east, 7.1, &"lights"], [Vector2(232, 0), west, 7.1, &"lights"], [Vector2(170, -140), south, 7.1, &"lights"], [Vector2(-170, 160), north, 7.1, &"lights"],
 			[Vector2(-250, 0), east, 7.3, &"guide", "AUTO PARTS  100 m\nDEALER  175 m\nGARAGE  250 m"],
 			[Vector2(250, 0), west, 7.3, &"guide", "CITY FUEL  160 m\nGARAGE  250 m\nDEALER  325 m"],
 			[Vector2(-8, 0), east, 7.3, &"guide", "CITY FUEL  100 m\nTEST TRACK  180 m"],
@@ -95,9 +93,14 @@ func _place_signs() -> void:
 	for x: float in World.ZEBRAS:
 		_sign(Vector2(x - 2.2, 0), east, 7.1, &"crossing")
 		_sign(Vector2(x + 2.2, 0), west, 7.1, &"crossing")
-	for data: Array in [[Vector2(a - 7.6, -7.4), "Main St", "Avenue"], [Vector2(a - 7.4, c - 7.5), "Cedar Rd", "Avenue"],
-			[Vector2(-loop.x + 8.5, -8.0), "Main St", "Highway"], [Vector2(loop.x - 8.5, 8.0), "Main St", "Highway"]]:
-		_street_names(data[0], data[1], data[2])
+	for at in StreetPlan.junctions():
+		var names := StreetPlan.streets.filter(func(street: StreetPlan.Street) -> bool: return is_equal_approx(street.at, at.y if street.along_x else at.x) and street.touches(at.x if street.along_x else at.y))
+		_street_names(at + Vector2(-7.6, -7.4), names[0].name if names[0].along_x else names[1].name, names[1].name if names[0].along_x else names[0].name)
+	for street in StreetPlan.streets:
+		for end: float in [street.from, street.to]:
+			if absf(end) == (World.LOOP.x if street.along_x else World.LOOP.y):
+				var at := street.point(end - signf(end) * 8.5, 8.0 * signf(end))
+				_street_names(at, street.name if street.along_x else "Riverside Dr", "Riverside Dr" if street.along_x else street.name)
 	_chevrons()
 
 
@@ -125,6 +128,9 @@ func _sign(on_road: Vector2, travel: Vector2, right: float, kind: StringName, te
 	var spot := on_road + Vector2(-travel.y, travel.x) * right
 	var base := _off_driveways(Vector3(spot.x, 0, spot.y), Vector2(0.4, 2.7 if kind == &"guide" else 0.5))
 	var out := Vector3(-travel.x, 0, -travel.y)  # towards the driver
+	for i in 4:  # no tree in front of it
+		var before := base + out * (i * 3.5)
+		world.standing.append(Vector3(before.x, 3.0 if kind == &"guide" else 1.6, before.z))
 	var facing := Basis(Vector3.UP.cross(out), Vector3.UP, out)
 	var height := 2.35
 	var plate := base + Vector3(0, height, 0) + out * 0.05
@@ -201,9 +207,10 @@ func _street_names(at: Vector2, along_x: String, along_z: String) -> void:
 	signs += 1
 	var base := Vector3(at.x, 0, at.y)
 	_post(base, 3.0)
+	world.standing.append(Vector3(at.x, 0.4, at.y))
 	for data: Array in [[along_x, 2.95, Basis.IDENTITY], [along_z, 2.68, Basis(Vector3.UP, PI * 0.5)]]:
 		var facing: Basis = data[2]
-		_faces.tinted(Color(0.03, 0.12, 0.36)).box(base + Vector3(0, data[1], 0), Vector3(1.25, 0.24, 0.03), facing)
+		_faces.tinted(Color(0.01, 0.25, 0.13)).box(base + Vector3(0, data[1], 0), Vector3(1.25, 0.24, 0.03), facing)
 		for side: float in [0.0, PI]:
 			var turned := facing * Basis(Vector3.UP, side)
 			_label(data[0], base + Vector3(0, data[1], 0) + turned.z * 0.02, turned, 0.19, Color(0.9, 0.9, 0.88))
@@ -241,6 +248,8 @@ func _place_things() -> void:
 		var side: float = data[1]
 		var at := _off_driveways(Vector3(data[0] + 0.35, 0, side * 7.25), Vector2(1.35, 0.4)) - Vector3(0.35, 0, 0)
 		# Bench facing the street, with a bin beside it
+		at.y = world.walk_height(at)
+		world.standing.append(Vector3(at.x, 1.9, at.z))
 		Props.put(self, &"bench", at, PI if side > 0.0 else 0.0, 0.88, VIEW)
 		world.add_solid(Vector3(1.7, 0.9, 0.5), at + Vector3(0, 0.45, 0))
 		var bin := at + Vector3(1.4, 0, 0)
@@ -250,6 +259,8 @@ func _place_things() -> void:
 		world.add_solid(Vector3(0.4, 0.9, 0.4), bin + Vector3(0, 0.45, 0))
 	for data: Array in [[-178.0, -1.0], [-60.0, 1.0], [14.0, 1.0], [148.0, -1.0], [236.0, 1.0]]:
 		var at := _off_driveways(Vector3(data[0], 0, data[1] * 7.1), Vector2(0.4, 0.4))
+		at.y = world.walk_height(at)
+		world.standing.append(Vector3(at.x, 0.4, at.z))
 		Props.put(self, &"hydrant", at, PI if data[1] > 0.0 else 0.0, 1.0, VIEW)
 		world.add_solid(Vector3(0.26, 0.75, 0.26), at + Vector3(0, 0.38, 0))
 	# Manhole covers and repaired spots make the asphalt look used

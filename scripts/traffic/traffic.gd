@@ -4,7 +4,9 @@ extends Node3D
 
 ## Two unknown cars for each one that the dealer sells.
 const KINDS: Array[StringName] = [&"duke_69", &"marlin_1300", &"riverside_88", &"conquer_89_pickup", &"finch_900", &"fairheaven_sw_84", &"sanremo_70", &"harrier_gt", &"ukrainer_79", &"fairheaven_lt_80", &"bison_4x4", &"sialia_sw_68"]
-const MOST := 14
+const CABS: Array[StringName] = [&"riverside_88", &"fairheaven_lt_80"]
+const CAB_YELLOW := Color(1.0, 0.7, 0.03)
+const MOST := 18  ## every third one a cab
 const NEAR := 105.0  ## closest distance at which cars appear in view
 const FAR := 270.0
 const GONE := 330.0
@@ -61,7 +63,12 @@ func _match_settings() -> void:
 		var car := TrafficCar.new()
 		car.name = "TrafficCar%d" % cars.size()
 		add_child(car)
-		car.setup(KINDS[cars.size() % KINDS.size()], CarCatalog.PAINTS[rng.randi() % CarCatalog.PAINTS.size()], self)
+		var i := cars.size()
+		if i % 3 == 2:
+			car.setup(CABS[(i / 3) % CABS.size()], CAB_YELLOW, self)
+			car.make_cab()
+		else:
+			car.setup(KINDS[(i - i / 3) % KINDS.size()], CarCatalog.PAINTS[rng.randi() % CarCatalog.PAINTS.size()], self)
 		cars.append(car)
 	while cars.size() > roundi(MOST * Settings.traffic):
 		var last: TrafficCar = cars.pop_back()
