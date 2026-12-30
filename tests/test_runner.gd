@@ -4284,6 +4284,118 @@ func suite_pad_menus() -> void:
 	main.pause_menu.set_paused(false)
 
 
+## Opens the main menu in place of the game. "Continue" and "New game" fill `entered` instead of changing the scene.
+func _open_menu(entered: Array) -> MainMenu:
+	var menu: MainMenu = load("res://scenes/main_menu.tscn").instantiate()
+	menu.enter_game = func() -> void: entered.append(FileAccess.file_exists(SaveGame.path))
+	add_child(menu)
+	await seconds(0.1)
+	return menu
+
+
+func _close_menu(menu: MainMenu) -> void:
+	menu.queue_free()
+	await seconds(0.1)
+
+
+func suite_main_menu() -> void:
+	check(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/main_menu.tscn", "the game opens on the main menu")
+	SaveGame.path = "user://test_save_%d.json" % OS.get_process_id()
+	SaveGame.erase()
+	player.wallet.balance = 123400
+	main.market.deliver(CarCatalog.new_config(&"finch_900", Color.RED), main.world.garage.free_spot(null))
+	part(&"radiator").set_health(10)
+	main.save()
+	var good := FileAccess.get_file_as_string(SaveGame.path)
+	main.queue_free()
+	await seconds(0.3)
+	SaveGame.erase()
+	# Nothing saved
+	var entered := []
+	var menu := await _open_menu(entered)
+	check(menu.front.visible and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and not get_tree().paused, "the menu is shown with the mouse free")
+	check(menu.continue_button.disabled and menu.garage_button.disabled and not menu.new_button.disabled, "without a save only a new game is possible")
+	menu.new_button.pressed.emit()
+	await seconds(0.1)
+	check(entered == [false] and not menu.question.visible, "and it starts without a question")
+	await _close_menu(menu)
+	# A good save
+	_store(good)
+	entered.clear()
+	menu = await _open_menu(entered)
+	check(not menu.continue_button.disabled and not menu.garage_button.disabled, "with a save all can be chosen")
+	menu.garage_button.pressed.emit()
+	await seconds(0.1)
+	var words := "\n".join(menu.garage.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text))
+	check(menu.garage.visible and not menu.front.visible and "Marlin 1300" in words and "Finch 900" in words and "$1,234.00" in words and "2 cars" in words, "the garage shows the cars and the money")
+	check("Needs work: Radiator" in words and "Nothing needs work" in words, "and what is worn")
+	await tap(KEY_ESCAPE)
+	check(not menu.garage.visible and menu.front.visible and not get_tree().paused and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Esc leads back to the menu")
+	menu.new_button.pressed.emit()
+	await seconds(0.1)
+	check(menu.question.visible and entered.is_empty(), "a new game asks first")
+	check(menu.question.gui_get_focus_owner() == menu.question.get_cancel_button(), "with Cancel chosen")
+	menu.question.get_cancel_button().pressed.emit()
+	await seconds(0.1)
+	check(not menu.question.visible and entered.is_empty() and FileAccess.get_file_as_string(SaveGame.path) == good, "no keeps the save as it was")
+	# By gamepad
+	await press(JOY_BUTTON_DPAD_DOWN)
+	await seconds(0.1)
+	check(focus() == menu.continue_button, "the gamepad starts at Continue")
+	await press(JOY_BUTTON_DPAD_DOWN)
+	await press(JOY_BUTTON_DPAD_DOWN)
+	await press(JOY_BUTTON_A)
+	await seconds(0.1)
+	check(menu.garage.visible and focus() != null and menu.garage.is_ancestor_of(focus()), "A opens the garage")
+	await press(JOY_BUTTON_B)
+	await seconds(0.1)
+	check(menu.front.visible and focus() == menu.garage_button, "B goes back to where it was")
+	await press(JOY_BUTTON_DPAD_UP)
+	await press(JOY_BUTTON_A)
+	await seconds(0.1)
+	await press(JOY_BUTTON_A)
+	await seconds(0.1)
+	check(not menu.question.visible and entered.is_empty() and FileAccess.get_file_as_string(SaveGame.path) == good, "A twice on New game deletes nothing")
+	menu.continue_button.pressed.emit()
+	await seconds(0.1)
+	check(entered == [true] and not menu.front.visible and FileAccess.get_file_as_string(SaveGame.path) == good, "Continue enters the game with the save untouched")
+	await _close_menu(menu)
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await seconds(0.5)
+	check(main.player.wallet.balance == 123400 and main.market.cars.size() == 2, "which loads it")
+	check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless", "and takes the mouse")
+	main.queue_free()
+	await seconds(0.3)
+	# Yes to the question
+	_store(good)
+	entered.clear()
+	menu = await _open_menu(entered)
+	menu.new_button.pressed.emit()
+	menu.question.get_ok_button().pressed.emit()
+	await seconds(0.1)
+	check(entered == [false] and SaveGame.read().is_empty(), "yes removes the save and starts")
+	await _close_menu(menu)
+	# Damaged files
+	_store("{ broken")
+	_store(good, ".bak")
+	entered.clear()
+	menu = await _open_menu(entered)
+	words = "\n".join(menu.front.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text))
+	check(not menu.continue_button.disabled and "The one before it was loaded" in words, "the backup can be continued, and the player is told")
+	await _close_menu(menu)
+	SaveGame.erase()
+	_store("{ broken")
+	menu = await _open_menu(entered)
+	check(menu.continue_button.disabled and menu.garage_button.disabled, "a save that cannot be used is not offered")
+	menu.new_button.pressed.emit()
+	await seconds(0.1)
+	check(entered.size() == 1 and FileAccess.get_file_as_string(SaveGame.path + SaveGame.ASIDE) == "{ broken", "and a new game keeps the damaged file")
+	await _close_menu(menu)
+	SaveGame.erase()
+	SaveGame.path = ""
+
+
 ## Actions that share a key although they are read at the same time, and actions without one.
 func _clashes() -> Array:
 	var found := []
