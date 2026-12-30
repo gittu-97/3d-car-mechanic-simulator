@@ -13,6 +13,33 @@ a reviewed screenshot.
   A single suite: `-Suites career`; in third person: `-Suites wheels+third`; with another car: `-Suites swap_bay@finch_900` (through `-Command "& ..."` for several)
 - Review renders: `godot --path . res://tests/screenshots.tscn -- --out=<existing folder>`, plus `--character`, `--cost` (frame time of the character), `--houses`, `--controls`, `--service`, `--economy`, `--career`, `--town`, `--city` or `--shells` for those views
 
+## Building the standalone .exe
+
+The result is one file of about 440 MB that runs without Godot. The settings are in `export_presets.cfg` (preset "Windows Desktop").
+
+1. Install the export templates once per PC. Their version must match Godot exactly (4.8 stable, standard build, not .NET): open the
+   project in the editor, then Editor > Manage Export Templates > Download and Install (more than 1 GB). Without the editor: download
+   `Godot_v4.8-stable_export_templates.tpz` from <https://github.com/godotengine/godot/releases/tag/4.8-stable>, and unpack the files
+   of its `templates` folder into `%APPDATA%\Godot\export_templates\4.8.stable`.
+2. Build, in PowerShell in the project folder (Godot does not create the output folder itself). `godot_console` comes with the winget
+   install and, unlike `godot`, makes PowerShell wait for each step:
+
+   ```powershell
+   New-Item -ItemType Directory -Force build\windows
+   godot_console --headless --path . --import
+   godot_console --headless --path . --export-release "Windows Desktop"
+   ```
+
+   Or in the editor: Project > Export > Windows Desktop > Export Project.
+3. The game is `build\windows\CarMechanicSimulator.exe`. Git ignores `build/`: do not commit the .exe or the templates.
+4. When you give the game to others, put `assets/cars/LICENSE.md` and `assets/characters/ROCKETBOX_LICENSE.md` next to the .exe. Both are
+   also packed inside it, but players cannot open them there.
+
+- The preset packs every resource of the project except `tests/`; `docs/` and `tools/` are left out by their `.gdignore`. Files that are not
+  Godot resources (such as .json or .txt) are packed only when they are listed in `include_filter`.
+- Saved games stay in the same folder as before, so the .exe continues the game started with `play.cmd`.
+- For a build that prints errors, use `--export-debug` in place of `--export-release` and start the `.console.exe` next to the game.
+
 ## Controls
 
 | On foot | | In the car | |
@@ -489,4 +516,4 @@ The menu is a scene of its own and `scenes/main.tscn` still loads the save by it
 - Sounds have been checked for signal level only; how they sound needs a human ear.
 
 - Only hood, trunk, doors and bumpers dent; the fenders, roof and frame keep their shape.
-- No standalone .exe yet: exporting needs Godot's export templates, a separate download.
+- The standalone .exe was built on Linux and has not been started on Windows yet. It is not signed, so Windows SmartScreen may warn about it.
