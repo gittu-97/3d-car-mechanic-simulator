@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="VehicleConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_config.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/vehicle/models/milano_model.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"finch_900"
+model_script = ExtResource("2")
+kit = "milano_95"
+display_name = "Finch 900"
+plate = "FNC 900"
+description = "Tiny, light and cheap to run. Slow, but it turns on a coin."
+price = 4900
+required_level = 1
+paint = Color(0.3, 0.55, 0.62, 1)
+mass = 720.0
+center_of_mass = Vector3(0, 0.46, -0.2)
+front_axle_z = -1.25
+rear_axle_z = 1.1
+track_width = 1.36
+drag_area = 0.68
+spring_rate = 19000.0
+wheel_radius = 0.27
+wheel_inertia = 0.75
+tire_grip = 0.92
+max_steer_degrees = 40.0
+brake_torque = 1650.0
+handbrake_torque = 1150.0
+torque_curve = PackedVector2Array(500, 38, 1500, 57, 3000, 68, 4500, 65, 5800, 55, 6500, 42, 7200, 20)
+redline_rpm = 6300.0
+engine_inertia = 0.11
+engine_friction = Vector2(7, 0.0034)
+gear_ratios = PackedFloat32Array(3.6, 2.05, 1.35, 0.98)
+final_drive = 4.2
+clutch_torque = 140.0
+fuel_capacity = 32.0
+oil_capacity = 3.0
+coolant_capacity = 4.5
+transmission_fluid_capacity = 2.4
+battery_ah = 40.0

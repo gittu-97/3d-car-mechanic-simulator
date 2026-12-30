@@ -1,0 +1,42 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle.gd" id="1"]
+[ext_resource type="Resource" path="res://data/vehicles/marlin_1300.tres" id="2"]
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_driver_input.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_camera_rig.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_audio.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_effects.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/service/vehicle_service.gd" id="7"]
+
+[sub_resource type="BoxShape3D" id="low"]
+size = Vector3(1.6, 0.5, 4.1)
+
+[sub_resource type="BoxShape3D" id="cab"]
+size = Vector3(1.24, 0.5, 1.35)
+
+[node name="Marlin1300" type="RigidBody3D"]
+script = ExtResource("1")
+config = ExtResource("2")
+
+[node name="LowerShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.56, 0.04)
+shape = SubResource("low")
+
+[node name="CabinShape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.08, 0.3)
+shape = SubResource("cab")
+
+[node name="DriverInput" type="Node" parent="."]
+script = ExtResource("3")
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("4")
+
+[node name="Audio" type="Node3D" parent="."]
+script = ExtResource("5")
+
+[node name="Effects" type="Node3D" parent="."]
+script = ExtResource("6")
+
+[node name="Service" type="Node3D" parent="."]
+script = ExtResource("7")

@@ -1,0 +1,21 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/vehicles/marlin_1300.tscn" id="1"]
+[ext_resource type="Resource" path="res://data/vehicles/bison_4x4.tres" id="2"]
+
+[sub_resource type="BoxShape3D" id="low"]
+size = Vector3(1.68, 0.56, 4.2)
+
+[sub_resource type="BoxShape3D" id="cab"]
+size = Vector3(1.36, 0.72, 2.4)
+
+[node name="Bison4x4" instance=ExtResource("1")]
+config = ExtResource("2")
+
+[node name="LowerShape" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.82, 0.08)
+shape = SubResource("low")
+
+[node name="CabinShape" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.47, 0.8)
+shape = SubResource("cab")

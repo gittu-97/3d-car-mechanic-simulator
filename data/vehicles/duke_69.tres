@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="VehicleConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"duke_69"
+display_name = "Duke"
+kit = "duke_69"
+mass = 1600.0
+center_of_mass = Vector3(0, 0.5, 0)
+front_axle_z = -1.467
+rear_axle_z = 1.467
+track_width = 1.56
+wheel_radius = 0.316

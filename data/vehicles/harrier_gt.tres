@@ -1,0 +1,51 @@
+[gd_resource type="Resource" script_class="VehicleConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_config.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/vehicle/models/tiara_model.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"harrier_gt"
+model_script = ExtResource("2")
+kit = "tiara_gt_83_tuned"
+display_name = "Harrier GT"
+plate = "HRR GT"
+description = "Rear-wheel drive coupe with twice the power of anything else in town."
+price = 16500
+required_level = 5
+speedo_max = 240.0
+paint = Color(0.1, 0.2, 0.42, 1)
+mass = 1080.0
+center_of_mass = Vector3(0, 0.43, 0.02)
+front_axle_z = -1.27
+rear_axle_z = 1.2
+track_width = 1.34
+drag_area = 0.66
+spring_rate = 34000.0
+damping_ratio = 0.45
+bump_travel = 0.08
+anti_roll = 14000.0
+wheel_radius = 0.3
+wheel_inertia = 1.05
+tire_grip = 1.06
+max_steer_degrees = 34.0
+brake_torque = 3300.0
+brake_front_bias = 0.66
+handbrake_torque = 2200.0
+torque_curve = PackedVector2Array(500, 90, 1500, 150, 3000, 196, 4200, 215, 5500, 202, 6500, 174, 7200, 122, 7800, 40)
+redline_rpm = 7000.0
+engine_inertia = 0.17
+engine_friction = Vector2(12, 0.005)
+drive_layout = 1
+gear_ratios = PackedFloat32Array(3.2, 1.95, 1.4, 1.08, 0.86)
+final_drive = 3.7
+clutch_torque = 390.0
+shift_time = 0.22
+fuel_capacity = 52.0
+oil_capacity = 4.5
+oil_grade = &"oil_5w30"
+coolant_capacity = 7.0
+battery_ah = 55.0
+alternator_amps = 65.0
+cooling_capacity = 2.1
+durability = 0.9

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="VehicleConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"conquer_89_pickup"
+display_name = "Conquer Pickup"
+kit = "conquer_89_pickup"
+mass = 1650.0
+center_of_mass = Vector3(0, 0.5, 0)
+front_axle_z = -1.507
+rear_axle_z = 1.507
+track_width = 1.41
+wheel_radius = 0.351

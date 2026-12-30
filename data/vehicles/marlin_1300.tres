@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="VehicleConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_config.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/vehicle/models/kiri_model.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"marlin_1300"
+display_name = "Marlin 1300"
+plate = "MRL 1300"
+description = "Honest small saloon. Every garage knows it inside out."
+price = 5900
+model_script = ExtResource("2")
+kit = "kiri_86"
+paint = Color(0.45, 0.09, 0.07, 1)
+mass = 880.0
+center_of_mass = Vector3(0, 0.48, -0.15)
+track_width = 1.42
+drag_area = 0.74
+torque_curve = PackedVector2Array(500, 55, 1500, 82, 3000, 96, 4500, 90, 5600, 79, 6200, 62, 7000, 30)
+starting_odometer = 148230.0
+starting_health = Dictionary[StringName, float]({
+&"engine": 74.0,
+&"transmission": 70.0,
+&"clutch": 62.0,
+&"starter": 68.0,
+&"battery": 58.0,
+&"alternator": 66.0,
+&"spark_plugs": 48.0,
+&"fuel_pump": 72.0,
+&"air_filter": 38.0,
+&"oil_filter": 35.0,
+&"radiator": 60.0,
+&"water_pump": 70.0,
+&"exhaust": 55.0,
+&"steering": 72.0,
+&"brake_pads_front": 44.0,
+&"brake_pads_rear": 57.0,
+&"brake_discs_front": 68.0,
+&"brake_discs_rear": 74.0,
+&"suspension_fl": 64.0,
+&"suspension_fr": 61.0,
+&"suspension_rl": 70.0,
+&"suspension_rr": 69.0,
+&"tire_fl": 47.0,
+&"tire_fr": 44.0,
+&"tire_rl": 58.0,
+&"tire_rr": 60.0,
+&"front_bumper": 80.0,
+&"door_left": 85.0
+})
+starting_fluids = Dictionary[StringName, Vector2]({
+&"fuel": Vector2(0.55, 0.95),
+&"engine_oil": Vector2(0.68, 0.4),
+&"coolant": Vector2(0.8, 0.6),
+&"brake_fluid": Vector2(0.85, 0.6),
+&"transmission_fluid": Vector2(0.8, 0.55),
+&"washer_fluid": Vector2(0.5, 1)
+})

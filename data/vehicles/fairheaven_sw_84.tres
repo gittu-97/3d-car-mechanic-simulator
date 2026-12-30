@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="VehicleConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"fairheaven_sw_84"
+display_name = "Fairheaven Wagon"
+kit = "fairheaven_sw_84"
+mass = 1560.0
+center_of_mass = Vector3(0, 0.5, 0)
+front_axle_z = -1.326
+rear_axle_z = 1.326
+track_width = 1.46
+wheel_radius = 0.303

@@ -1,0 +1,21 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/vehicles/marlin_1300.tscn" id="1"]
+[ext_resource type="Resource" path="res://data/vehicles/finch_900.tres" id="2"]
+
+[sub_resource type="BoxShape3D" id="low"]
+size = Vector3(1.5, 0.5, 3.6)
+
+[sub_resource type="BoxShape3D" id="cab"]
+size = Vector3(1.2, 0.5, 1.75)
+
+[node name="Finch900" instance=ExtResource("1")]
+config = ExtResource("2")
+
+[node name="LowerShape" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.56, -0.14)
+shape = SubResource("low")
+
+[node name="CabinShape" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0.5)
+shape = SubResource("cab")

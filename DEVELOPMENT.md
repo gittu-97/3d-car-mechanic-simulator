@@ -1,0 +1,450 @@
+# Car Mechanic & Driving Simulator - Development log
+
+Engine: Godot 4.8 (standard build), GDScript, Jolt Physics, Forward+ renderer. Target: Windows PC.
+
+A feature is listed as complete only when it is implemented and covered by a passing test or
+a reviewed screenshot.
+
+## Running
+
+- Play: double-click `play.cmd`, or `godot --path C:\CarDesigner`
+- Edit: `godot --path C:\CarDesigner --editor`
+- Test: `powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1` (98 suites, eight at a time; 7 to 27 minutes, depending on how fast the laptop runs).
+  A single suite: `-Suites career`; in third person: `-Suites wheels+third`; with another car: `-Suites swap_bay@finch_900` (through `-Command "& ..."` for several)
+- Review renders: `godot --path . res://tests/screenshots.tscn -- --out=<existing folder>`, plus `--character`, `--cost` (frame time of the character), `--houses`, `--controls`, `--service`, `--economy`, `--career`, `--town` or `--shells` for those views
+
+## Controls
+
+| On foot | | In the car | |
+|---|---|---|---|
+| WASD / mouse | walk / look | W / S | gas / brake, S again when stopped = reverse |
+| Shift | sprint | A / D | steer |
+| Space | jump | Space | handbrake |
+| E | interact | E | start / stop engine |
+| V | first / third person | | |
+| F | get in a nearby car | F | get out (when stopped) |
+| Esc | pause menu | R | automatic: drive/reverse, manual: gear up |
+| | | Q | manual: gear down |
+| | | Shift | clutch, when "Automatic clutch" is off |
+| | | C | cockpit / chase / hood camera |
+| | | L, Z, X, H | headlights, left / right indicator, horn |
+| | | V | wash the windshield |
+
+On foot also: Tab inventory, I inspect, P career, C crouch, mouse wheel switch item, hold E to work.
+
+Gamepad (Xbox names; PlayStation names are shown for those gamepads):
+
+| On foot | | In the car | |
+|---|---|---|---|
+| Left / right stick | walk / look | Left / right stick | steer / look around |
+| RT | sprint | RT / LT | gas / brake, reverse |
+| A, B | jump, crouch | A | handbrake |
+| X | interact, hold to work | X | start / stop engine |
+| Y | get in | Y | get out |
+| LB / RB | previous / next item | LB / RB | gear down / gear up, drive / reverse |
+| Back, D-pad up / down | inventory, inspect / career | D-pad up, left / right, down | headlights, indicators, wash |
+| RS | first / third person | RS, LS, B | camera, horn, clutch |
+
+Start opens the menu. In menus: D-pad or left stick moves, A chooses, B goes back, LB / RB change tabs, the right stick
+scrolls. All of this except Start and Esc can be changed under Controls in the pause menu.
+
+## Architecture
+
+| Path | Responsibility |
+|---|---|
+| `scripts/core/main.gd` | Creates world, car, player and UI; towing |
+| `scripts/core/game_input.gd`, `settings.gd` | Autoloads: actions with their keys, gamepad buttons and names; saved preferences |
+| `scripts/ui/controls_screen.gd`, `menu_focus.gd` | Changing keys and buttons; menus by gamepad |
+| `scripts/core/mesh_builder.gd`, `sound_bank.gd` | Procedural meshes and synthesized sounds |
+| `scripts/interaction/` | `Interactable` (anything usable with E), `HingedPanel` (doors, hood, trunk) |
+| `scenes/characters/PlayerCharacter.tscn` | The player: a `CharacterBody3D` with the systems below as nodes |
+| `scripts/player/player.gd` | Ties the systems together and runs them in a fixed order each frame |
+| `scripts/player/player_controller.gd`, `player_camera_controller.gd` | Movement; first- and third-person camera |
+| `scripts/player/interaction_controller.gd` | Crosshair ray, prompts, holding E |
+| `scripts/player/vehicle_interaction_controller.gd` | What the body does at a car; getting in and out |
+| `scripts/player/tool_controller.gd` | The held item, its movement at work and the hands on it |
+| `scripts/character/character_rig.gd`, `humanoid.gd` | Loads any humanoid model; bone names and proportions |
+| `scripts/character/character_animation_controller.gd` | AnimationTree state machine; passes on events from the clips |
+| `scripts/character/motion_library.gd`, `body_pose.gd` | Clips, generated motions, placeholders |
+| `scripts/character/action_catalog.gd` | Which state and hand movement belongs to which interaction (data) |
+| `scripts/character/arm_ik.gd`, `first_person_arms.gd` | Hands placed on things; the arms seen in first person |
+| `scripts/vehicle/vehicle_config.gd` | Resource type holding all data of a car model |
+| `scripts/vehicle/vehicle.gd` | Rigid body; runs controls -> engine -> clutch -> gearbox -> wheels |
+| `scripts/vehicle/engine_sim.gd`, `gearbox.gd`, `vehicle_wheel.gd` | Simulation parts without scene nodes |
+| `scripts/vehicle/condition/vehicle_condition.gd` | All parts, fluids, temperature, charge, mileage of one car; problem list; save data |
+| `scripts/vehicle/condition/component_catalog.gd` | The 46 part types: category, wear rate, crash exposure |
+| `scripts/vehicle/condition/*_system.gd` | Fuel, lubrication, cooling, electrical, wear, collision damage |
+| `scripts/vehicle/condition/performance_model.gd` | Turns condition into power, grip, braking, shifting, steering |
+| `scripts/vehicle/condition/sim_balance.gd` | Time compression for wear, fuel and battery |
+| `scripts/vehicle/vehicle_effects.gd` | Steam, exhaust smoke, dust and dirt from the wheels |
+| `scripts/service/part_guide.gd` | Arrow on the car that leads to a chosen part, step by step |
+| `scripts/core/save_game.gd`, `save_data.gd` | Save file with backup, format upgrades; the shape every loaded entry is checked against |
+| `scripts/vehicle/vehicle_driver_input.gd` | Keyboard to pedals; an AI driver can replace it |
+| `scripts/vehicle/vehicle_camera_rig.gd`, `vehicle_audio.gd` | Views and sounds |
+| `scripts/vehicle/models/` | `CarModel` interface and one builder per car. `BodyModel` makes everything in code; `SculptedModel` puts a modelled body around the same engine bay, brakes and underside |
+| `scripts/vehicle/models/car_kit.gd`, `car_materials.gd`, `assets/cars/` | The pieces of a modelled car with their places (steering wheel, mirrors, plates); materials shared by all cars |
+| `scripts/world/` | Town, garage, and `SurfaceMap` (road type per square metre; grip, drag, bumps of each) |
+| `scripts/ui/` | HUD, gauges, pause menu, full screens |
+| `scripts/economy/` | `Wallet`, `PriceList`, `JobCatalog` (data), `RepairJob` (one order), `JobManager` (board, customer's car) |
+| `scripts/economy/car_market.gd`, `used_car.gd` | The player's cars; buying, selling and valuing cars |
+| `scripts/career/` | `Career` (XP, level, statistics), `AchievementCatalog` (data) |
+| `scripts/vehicle/car_catalog.gd`, `upgrade_catalog.gd` | All car models; all upgrades (data) |
+| `scripts/world/building.gd`, `fuel_station.gd`, `parts_shop.gd`, `dealership.gd` | Businesses |
+| `scripts/core/surfaces.gd`, `assets/textures/`, `assets/shaders/` | Materials with colour, bumps and gloss; car paint, glass, leaves, lawn |
+| `scripts/core/props.gd`, `assets/models/` | Photographed models (tools, garage and street things): places one or many |
+| `scripts/world/workshop_props.gd` | Materials, roof beams and room light shared by the garage and shops |
+| `scripts/world/house_models.gd`, `assets/houses/` | Houses of the town from model files: colours, collision, night windows |
+| `scripts/world/climate.gd`, `sky.gdshader` | Clock, sun and moon, weather, wet roads, street lamp switching |
+| `scripts/world/street_furniture.gd`, `greenery.gd` | Signs, crossings, benches, hydrants; grass, bushes, conifers |
+| `scripts/traffic/road_network.gd`, `traffic_signals.gd` | Lanes, turns and right of way; traffic lights |
+| `scripts/traffic/traffic.gd`, `traffic_car.gd`, `car_shell.gd` | Cars driven by the computer, and their baked bodies |
+| `scripts/traffic/pedestrians.gd`, `pedestrian.gd`, `person_model.gd` | People, the paths they use and their looks |
+| `scripts/vehicle/live_mirrors.gd`, `models/dents.gd` | Working mirrors, crumpled panels |
+| `data/vehicles/*.tres`, `scenes/vehicles/*.tscn` | One data file and one prefab per car |
+
+Design notes
+
+- Physics runs at 120 Hz with 8 drivetrain substeps. Every tire force is limited to what brings
+  the contact patch to rest within the step, which keeps it stable at any speed.
+- Vehicles are laid out with -Z forward and the origin on the ground.
+- To add a car: `.tres` and prefab scene named after its id, the id in `CarCatalog.IDS`, and a `BodyModel`
+  subclass with its measurements. For a modelled body: a `SculptedModel` subclass and `kit` in the data file. A car for traffic
+  only needs the data file with a `kit` and its id in `CarCatalog.TRAFFIC` and `Traffic.KINDS`. Then add its limits to `suite_model` and run the swap suites with `@id`.
+- Condition runs at 20 Hz. Systems change parts and fluids, `PerformanceModel` alone turns that into
+  driving behaviour. New effects belong there, new ways to break things in a system.
+- Health = 100 - wear - damage. Wear comes from use, damage from crashes, heat and missing oil.
+- A car's own specification (tank, oil, battery sizes, omitted parts, durability, starting condition)
+  is in its `.tres` file.
+
+Assets: 20 photographed surfaces and 40 scanned or modelled props are free CC0 files from Poly Haven and ambientCG, listed with
+sources in `docs/ASSET_LIST.md`. `tools/fetch_assets.py` (its first lines explain the steps) downloads them again,
+`tools/build_photos.py` and `tools/build_models.py`/`.gd` turn them into `assets/textures` and `assets/models`. The game does not need the downloads.
+The mechanic, townspeople, clerks and drivers come from Microsoft's Rocketbox library (MIT licence, `assets/characters/ROCKETBOX_LICENSE.md` must stay
+with the game): `tools/fetch_people.py` downloads, `tools/build_people.py` and then `.gd` convert. `tools/build_character.py` now only makes test models.
+The twelve cars come from Daniel Zhabotinsky (CC BY 4.0, the artist must stay named: `docs/CAR_CREDITS.md`, `assets/cars/LICENSE.md`, Esc > Credits);
+`tools/build_cars.py` and then `.gd` cut and convert them. All other meshes and all sounds are generated in code, the remaining surfaces by `tools/build_textures.py`, the house by `tools/build_house.py` (Python with numpy). Adding models, clips and actions: `docs/ANIMATIONS.md`.
+
+## Phase 1 - Playable foundation: complete
+
+- [x] World: highway loop, avenue, two streets, gravel track, proving ground with cones and ramp, houses, trees
+- [x] Surfaces with different grip and rolling resistance (asphalt, concrete, gravel, grass)
+- [x] Garage with a working roller door that refuses to close on obstacles
+- [x] First-person walking, sprinting, jumping, kerb climbing
+- [x] Interaction prompts; doors, hood and trunk open and close
+- [x] Entering and leaving the car with camera and door animation, choosing a free side
+- [x] Driving: engine start/stop/stall, rev limiter, clutch, automatic and manual gearbox, brakes,
+      handbrake, suspension, tire grip, drag, collision detection
+- [x] Cockpit with working dials and steering wheel, chase and hood cameras
+- [x] Headlights, brake, reverse and indicator lights, horn
+- [x] Synthesized engine, starter, tire, rolling, crash, door and step sounds
+- [x] Driving HUD, pause menu, saved settings, tow-home recovery
+- [x] One vehicle: Marlin 1300 (880 kg, FWD, 5-speed)
+
+Measured in tests: 0-60 km/h 6.6 s, 0-100 km/h 15.1 s, 100-0 in 49 m, 60-0 in 18 m (longer on grass).
+Rendering at 1600x900 on Intel integrated graphics: 80 to 115 fps across the review views
+(42 to 74 fps when re-measured in Phase 2, 69 to 122 fps for the same views in Phase 3: the Phase 2 drop
+was not caused by the game).
+
+## Phase 2 - Vehicle simulation: complete
+
+- [x] 46 separate parts per car, each with its own wear, damage, faults and status
+- [x] Fuel: use depends on engine work, rpm and part condition; leaks; quality; empty tank stops the engine
+- [x] Engine oil: consumption, aging, leaks; low oil damages and finally destroys the engine
+- [x] Coolant, brake, transmission and washer fluid, each with level, condition and consequences
+- [x] Temperature: thermostat, fan, airflow, boiling, overheating damage, cooling down when switched off
+- [x] Battery, alternator and starter: slow cranking, clicking, flat battery, lights that drain it
+- [x] Malfunctions: misfires, punctures, slipping clutch, slow or jumping gears, fading brakes, wandering steering
+- [x] Collision damage on the side that was hit
+- [x] Fuel and temperature gauges, warning lamps and messages, steam, smoke, cracked and missing glass, dead lamps
+- [x] Dirty windshield with a working washer
+- [x] The starting car is used: 148,230 km and worn parts
+- [x] Saving of car condition, position and player position (every minute, on leaving the car, on quitting)
+- [x] Roadside assistance: tows home and patches the essentials to 45 %, so the game can always continue
+
+Measured in tests: worn starting car 0-60 km/h in 10.6 s against 6.6 s in new condition.
+The vehicle simulation costs 0.1 to 0.3 ms per physics tick.
+
+## Phase 3 - Repairs, tools and inventory: complete
+
+- [x] Inventory (Tab) with one item in hand, mouse wheel to switch; used parts keep their wear
+- [x] 10 tools, 7 fluids and 5 repair supplies; storage on the garage shelves
+- [x] All 46 parts can be taken off and replaced by hand: right access, right tool, hold E for each step
+- [x] Jack on every corner; wheel off to reach brakes and suspension; crouch (C) to work underneath
+- [x] Order matters: pads before disc, transmission before clutch, stop the engine, let the coolant cool
+- [x] Loose or missing parts have consequences (no start, no drive, no brakes, no steering, oil loss)
+- [x] Fluids are poured from containers; oil change with drain pan, funnel and the right grade
+- [x] Repairs without replacement for 21 parts, each with a limit to what they can restore
+- [x] Inspection screen (I): state, access, tools and steps for every part; exact figures with the scanner
+- [x] Multimeter measures battery and alternator
+- [x] Unfinished jobs, the jack, inventory and storage are saved
+
+Controls on foot: Tab inventory, I inspect, C crouch, mouse wheel switch item, hold E to work.
+
+How it fits together: `scripts/service/service_catalog.gd` is the data (access, steps, tools, repairs),
+`vehicle_service.gd` runs it for one car, and the `CarModel` says where each part is (`register()`).
+A new car needs only those `register()` calls. `VehicleComponent.service_step` is the whole state of a job.
+`scripts/inventory/` holds items, `scripts/player/tool_controller.gd` shows the held one, `scripts/ui/game_screen.gd`
+is the base of full screens.
+
+## Phase 4 - Fuel stations, parts shop, jobs, money: complete
+
+- [x] Money on the HUD, with books of the last 40 entries on the job board; new games start with $350
+- [x] A tab for bills that cannot be paid; income settles it first, advances for parts are never taken
+- [x] Two fuel stations with different prices: take the nozzle, hold E at the filler, pay per litre as it flows
+- [x] Walk-in parts shop: every part new or used (65 %, half price), tools, fluids and supplies; buys what is carried
+- [x] Basic tools (screwdriver, wrench, socket set, tire iron, jack) lie on the garage shelves; the rest is bought
+- [x] The garage shelves are real storage: what is put there stays there
+- [x] Job board above the workbench: 16 kinds of jobs, harder ones come with higher career levels (since Phase 5)
+- [x] The customer's car really comes with those faults and can be inspected, driven, jacked up and towed
+- [x] Payment follows the state of the car: advance for parts, labour, 20 % bonus for excellent parts,
+      part of the advance back for used or repaired parts, a bill for new damage and missing parts
+- [x] Giving a job up costs the advance and any harm done
+- [x] Roadside assistance costs $60 plus the patching. The tab for it ends at $500, beyond that help is free
+- [x] Money, offers and the customer's car with half-finished work are saved; saves from Phases 2 and 3 still load
+
+How it fits together: prices are only in `price_list.gd`, jobs only in `job_catalog.gd`. A job is a set of
+part healths and fluid levels; `RepairJob.configure()` turns it into a `VehicleConfig`, so customer cars use the
+same prefab, simulation and repair code as the player's. `RepairJob.open_points()` decides whether it is done.
+`Main._adopt()` connects any car to the player. The fuel nozzle is a borrowed `InventoryItem`, so filling up
+uses the same code as pouring from a canister.
+
+## Phase 5 - Career, dealership, cars, upgrades: complete
+
+- [x] XP from jobs (one per dollar of labour, a quarter more for excellent work), driving (5 per km) and achievements
+- [x] 10 levels. Each pays a reward and raises wages by 5 %; levels 2, 3 and 5 bring harder jobs
+- [x] 22 achievements with progress, statistics and a list of own cars on the career screen (P)
+- [x] Three more cars with all 46 working parts: Finch 900 (hatchback), Bison 4x4 (all-wheel drive estate),
+      Harrier GT (rear-wheel drive coupe)
+- [x] Dealership on Main Street: display cars, new cars in ten colours, three used cars with real wear and known
+      faults, and selling own cars from the lot. The Bison needs level 3, the Harrier level 5 when new
+- [x] Up to four own cars, all standing in the world; any of them can be towed home
+- [x] Customers bring all four models
+- [x] Upgrades at the garage workbench: engine, radiator, gearbox and clutch, tires, brakes, suspension, weight, each
+      in three stages (levels 1, 3, 5), and a respray. They change the values the simulation runs on
+- [x] Career, own cars, upgrades, paint and dealer offers are saved. Saves from Phases 2 to 4 still load,
+      and jobs done before count towards the level
+
+| Measured in tests | 0-100 km/h | 100-0 | Top speed |
+|---|---|---|---|
+| Finch 900 | 16.9 s | 50 m | 135 km/h |
+| Marlin 1300 | 15.1 s | 49 m | 145 km/h |
+| Bison 4x4 | 14.0 s | 49 m | 150 km/h |
+| Harrier GT | 7.4 s | 43 m | 214 km/h |
+
+A Marlin with every upgrade: 0-80 km/h in 6.0 s instead of 10.1 s, 80-0 in 25 m instead of 32 m.
+Frame rate with four own cars and the display cars: 67 to 111 fps in most views. One run that shared the
+computer with the test suites went down to 47 fps.
+
+How it fits together: a `Vehicle` works on its own copy of its `VehicleConfig`; `UpgradeCatalog.apply()` writes the
+upgraded values into it, so no system knows about upgrades. `BodyModel` holds the shared body code and each
+car changes its measurements. `CarMarket.estimate()` values a car by the health of each part, weighted by price.
+Tests check that a new car is worth more than its parts, and that restoring used cars is no money machine.
+
+## Phase 6 - The living town: complete
+
+- [x] Day and night: a day takes 48 minutes; sun, moon, stars, dusk, 26 street lamps and lit windows. The couch in
+      the garage lets time pass until morning, midday or evening. Clock and weather are on the HUD
+- [x] Weather: clear, cloudy, rain, thunderstorm and fog, changing gradually by itself
+- [x] Rain has consequences: wet roads give less grip (worn tires much less), drops cover the windshield, wipers
+      work by themselves while somebody drives with power on, dirt washes off, roofs keep the rain out
+- [x] Traffic lights at both town crossings, with lamps for people; stop signs at five highway junctions
+- [x] 45 road signs: stop, yield, speed limits, bends, lights ahead, crossings, directions, street names, bend boards
+- [x] Up to 14 cars that keep lanes, distance and limits, give way, indicate, brake for people, honk at and drive
+      around things that block the road, and use their lights
+- [x] Crashing into them: they become real rigid bodies, stand with hazard lights, then drive on or are removed
+- [x] Up to 16 people who walk the sidewalks, cross on green or at zebra crossings, carry umbrellas in the rain
+      and jump aside after a moment to react. Hitting somebody costs $250; they get up again
+- [x] Better art: dents that follow the damage of hood, trunk, doors and bumpers, working interior and driver's
+      mirror, kerbs, house details, grass, bushes, conifers, new sky, staff in the shop and at the dealership
+- [x] Settings for the amount of traffic and people and for the mirrors
+- [x] Time, weather and wet roads are saved; saves from Phases 2 to 5 load and start on a clear morning
+
+Measured in tests: 60-0 km/h takes 18 m on dry roads, 22 m in the wet and 39 m in the wet on worn tires.
+A busy town costs about 0.13 s of processor time per second of play (0.07 s without traffic).
+Rendering at 1600x900 on Intel integrated graphics: 59 to 112 fps outside, 45 (rain) to 57 fps from the driver's seat with mirrors.
+
+How it fits together: `RoadNetwork` derives lanes, turns, conflicts and speed limits from the road measurements in
+`World`. A `TrafficCar` slides along a lane as a kinematic body and only `crash()` makes it a dynamic one, just before
+contact. `Traffic.things` is the list of circles that drivers and people avoid. `CarShell` bakes the detailed
+car model into eight surfaces; the display cars at the dealership use it too. `SurfaceMap.wetness` is the only
+link from weather to grip. Dents are a blend shape set from `VehicleComponent.damage`, so repairs and saves need no extra code.
+Tests switch traffic and weather changes off, except in the suites about them.
+
+## Player character: complete
+
+The mechanic is an artist-made figure (see "People" below). Another rigged model placed in `assets/characters/player/` replaces it without code changes.
+
+- [x] `PlayerCharacter.tscn`: `CharacterBody3D` with a capsule that follows standing and crouching
+- [x] Rigged humanoid, 1.81 m, 52 bones with fingers, 7,470 triangles, colour and relief pictures, LODs
+- [x] Loader for other humanoid models: bone names, scale, facing, rolled bones, A-pose, texture limit
+- [x] Third person (V): camera follows, stays out of walls; the character turns to where it walks; sprint, jump, crouch
+- [x] First person: body only throws a shadow, arms and hands of their own, drawn in front of walls
+- [x] AnimationTree state machine with 23 states; walking and running blend by speed
+- [x] Motions come from clips, else are generated in code, else a marked placeholder. Standing, walking and running are recorded, the other 23 generated
+- [x] Hands are placed on tools, parts, doors, lids and the steering wheel; the body steps up and leans to reach them
+- [x] Doors, trunk and bonnet, engine inspection, oil check, refuelling, pouring, tire change, wrench, battery,
+      repairs, jack: the animation runs with the real interaction. Doors, lids and the inspection screen wait for its events
+- [x] New: checking the oil with the dipstick reports the real level and condition
+- [x] Getting in and out with animation, walking around the car first if needed
+
+All suites about the character also passed with a second test model that has Mixamo
+bone names, centimetres, rolled bones and lowered arms, and with a clip loaded from a file.
+
+How it fits together: `InteractionController` finds the target, `Interactable.action()` names the action,
+`ActionCatalog` gives state and hand movement, `VehicleInteractionController` runs it, and the clip reports back through
+`CharacterAnimationController.event`. Effects stay in `HingedPanel` and `VehicleService`.
+
+## People: complete
+
+- [x] 15 figures from Rocketbox: mechanic, shop clerk, car dealer, six women and six men in town; 7,000 to 9,000 triangles each,
+      simpler versions with distance. Before anybody appears twice in town, all twelve have had their turn
+- [x] Recorded walk for women and men, run and standing. Steps follow the real speed. Clerks breathe and shift while in view
+- [x] Four seated drivers for traffic, cut off below the hips, not drawn beyond 120 m
+- [x] The mechanic's recorded walk and run have longer steps (1.75 and 3.40 m for two steps instead of 1.21 and 2.11), because the player is faster
+
+All figures have the same 52 bones in T-pose without rotations, so any motion of the library `assets/characters/people/motions.scn` fits all.
+Measured on 30 December against the version before, alternating, 30 views at 1600x900 on high, two runs each: 50 fps on average in both, with fewer
+draw calls now. 16 people cost about 130 ms of processor time per second in both. Pictures: `docs/people_before_after.jpg`.
+
+`Skeleton3D.motion_scale` holds the height of the hips. The skin keeps the original posture with lowered arms as its reference.
+
+## House model: complete
+
+- [x] Coastal villa (`assets/houses/villa.glb`), an original design: recessed arched windows with curtains, barrel-tile hip
+      roofs, porch, garage with a terrace above, shutters, planting, palms, baked shading, PBR textures, LODs
+- [x] 48 plots use it in seven colours, half of them mirrored, with paved path and driveway and lit windows at night
+- [x] Any model in `assets/houses/` is used; see the README there. Without one the simple houses return
+- [x] Collision follows the walls; the porch can be entered. Benches, hydrants and signs keep out of driveways
+
+About 21,000 triangles nearby, 13,000 beyond 75 m, fewer with LODs. 91 to 117 fps in the review views at 1600x900.
+
+## Hardening after an outside review: complete
+
+- [x] Everything read from the save is checked for type, shape, finite numbers and a place inside the town
+      (`SaveData`). Wrong entries are left out and get their defaults. **A new entry in any `to_dict()` must also be
+      added to the shape in `save_data.gd`**; suite `broken_save` fails when it is missing
+- [x] A save that cannot be used at all is renamed to `*.unreadable`, the backup is loaded and the player is told
+- [x] `SaveGame.steps`: one function per change of the save format. Still version 1, so none is needed yet
+- [x] A patched puncture earns the bonus for excellent work; the job screen says so. The advance for the unused tire
+      still goes back
+- [x] Values and job choice skip parts a model lacks; a car without parts gives no invalid numbers
+- [x] Chase camera stays out of other cars and loose things, and glides back
+- [x] Planting ends after 6,000 tries; trees and bushes are drawn in cells of 110 m
+- [x] Graphics setting (low, medium, high) for shadows, rain and edge smoothing. Low: 76 to 165 fps in the town views, high: 52 to 149
+
+## Gamepad and changeable controls: complete, not tried with a real gamepad
+
+- [x] Every action has a keyboard or mouse slot and a gamepad slot in `GameInput.ACTIONS`; a new action needs only a line there
+- [x] Analog gas, brake, steering and walking; look speed and reversed look in the settings
+- [x] In the car the view swings back when the stick is let go
+- [x] Hints on screen name the keys as they are set, and switch with the device used last
+- [x] All screens, the pause menu, its question and its drop-down list work by gamepad
+- [x] Controls screen: a key in use is swapped, so no action is left without one and none clash. Changes are kept in
+      `settings.cfg`; wrong entries there are ignored. Esc and Start are fixed
+- [x] The game pauses when the gamepad in use is disconnected
+
+Code reads single presses with `GameInput.began(event, action)`: a trigger sends many events while it is held.
+Tests must send gamepad events between physics steps (`press`, `pad` and `stick` in `test_runner.gd` do).
+
+## Off-road driving, slower wear, finding parts: complete
+
+- [x] Fixed: wheels without drive locked up on grass, so most cars crawled along with the driven wheels spinning
+- [x] Each surface has its own grip, rolling drag, drag that grows with speed, unevenness and steering response
+      (`SurfaceMap`). 0-60 km/h with the Marlin: 6.6 s asphalt, 7.8 s gravel, 14 s grass. The Bison 4x4: 6.0, 6.1, 7.8 s
+      (`soft_ground_drag` in its `.tres`). In the same bend a car turns about half as far on grass as on asphalt
+- [x] The unevenness only acts on the suspension; the ground is drawn and collides flat, so nothing crashes on it
+- [x] Dust on dry gravel, soil on grass
+- [x] Parts wear about four times slower than before, the clutch six times (`SimBalance.WEAR`, constants in `WearSystem`).
+      Per 100 km of constant stop-and-go: front pads 6 %, front tires 5 %, clutch 15 %. Wear already in a save stays
+- [x] Brakes can be worked on from the left or the right wheel of the axle; one set of pads covers both wheels
+- [x] Looking at a wheel names worn parts behind it
+- [x] "Show me on the car" in the inspection screen: an arrow with the next step, the tool, and where to get what is missing.
+      Works for all 46 parts. Not saved
+
+## Better graphics: complete
+
+- [x] Photographed surfaces: roads, repairs, pavements, concrete, garage floor, gravel, lawn, soil, plaster, wood, roof sheets,
+      shutter, leather, cloth, rubber, bark, roof tiles; photographed leaves, hedges and grass. Generated still: painted blocks,
+      brushed metal, paint flakes, lamp ribs, spruce needles
+- [x] 42 props from the downloaded models, each one mesh of at most 10,000 triangles with simpler versions for the distance: tool
+      trolley and chest, racks, cartons, drums, tires, compressor, vise, drill press, hand tools on the wall, benches, bins, hydrants,
+      a wire fence round the garage yard, concrete blocks at the far edge of the proving ground
+- [x] Screwdriver, wrench, ratchet, multimeter and fuel canister in the hand are photographed models too. Jack, tire iron,
+      funnel, drain pan, scanner and bottles are still built in code
+- [x] Cars (these bodies are the backup now, see the next chapter): rounded front and rear, side crease, wheel arch lips, panel gaps, real pillars with rubber seals and trim, glass that
+      reflects at an angle, lamps with reflector, cover and frame, new alloy and steel wheels and tires, clearcoat paint with
+      flakes, cushioned seats, manifolds, belt, wiring and pipes in the engine bay. Part ids and work points are unchanged
+- [x] Traffic uses the same bodies, with simpler versions by distance (`ImporterMesh`)
+- [x] World: broadleaf trees, spruces, bushes and hedges from leaves that move in the wind, lawn with bare spots, wheel tracks on
+      the roads, grey backs on road signs. Trees and hedges have a simple version beyond 75 m. All trees stand where they stood
+- [x] Garage, parts shop, dealership and fuel station furnished and textured; reflection probes light the rooms.
+      The garage has a window and new solid objects along the right wall
+- [x] Soft contact shadows (SSAO) on high graphics only; extra grass from medium up
+
+Measured at 1600x900 on Intel integrated graphics: high 38 to 95 fps, mostly 45 to 60, medium 47 to 129, low 58 to 150.
+The photographed surfaces and models cost 0 to 10 fps per view on high.
+Before this work the review views mostly ran at 75 to 100 fps on high. Pictures: `tests/screenshots.tscn` with `--cars`, `--places` or `--props`.
+
+This is not the level of a big studio game: people have still faces, no ray tracing.
+
+## Modelled cars: complete
+
+- [x] The four cars of the player have bodies, glass, lamps, seats, dashboards and wheels by Daniel Zhabotinsky (`docs/ASSET_LIST.md`, group 6)
+- [x] Hood, trunk or tailgate and both front doors open. Doors and tailgates were cut out exactly along the grooves of the panels, with
+      edges and linings added. The Finch and the Harrier have a full hatch with window, the Bison a back door that swings sideways
+- [x] All 46 parts, their work points, fluids, gauges, live mirrors, cracks in the glass, dents, rain, dirt and resprays work as before.
+      Engine bay, brakes and underside are the game's own and were fitted into each body
+- [x] Eight more kinds of cars in traffic, each with its own cabin and lamps
+- [x] Data that changed with the bodies: axles, track, collision boxes; the Bison has larger wheels (0.37 m) with gears and brakes to match
+- [x] Credits screen in the pause menu, required by the licence
+- [x] Backup: the bodies made in code still build and are tested (`suite_bodies`). To go back, set `model_script` in `data/vehicles/<car>.tres`
+      to `marlin_model.gd`, `finch_model.gd`, `bison_model.gd` or `harrier_model.gd`; traffic follows by itself
+
+`suite_bodies` checks that nothing pokes through a closed hood, wheels fit arches and data, heads fit under roofs and no part hangs loose.
+Dents move every layer of a panel (skin, lining, trims, badges) by the same amount, so nothing shows through; metal around panes and plates stays flat.
+
+Measured on 30 December, old and new cars alternating, three runs each, 20 views in town at 1600x900 on high: 51.6 fps on average with the
+old cars, 54.7 with the new ones, about the same number of draw calls. Pictures: `docs/cars_before_after.jpg`.
+
+## Pending
+
+- Recorded motions for working on the car, kneeling, jumping and getting in and out, which are still generated
+
+- Main menu (new game, continue, garage): not scheduled in the original phases, not built yet
+
+## Known issues
+
+- Gamepads were tested with simulated events only, and they do not vibrate.
+- The `cost` test measures time and fails while the laptop runs slowly (30 December: 373 ms with an empty and
+  602 ms with a full town, the version with the old people 352 and 635 ms; limits 250 and 500). `broken_save` takes 194 s alone, but went over
+  600 s in the full run: run it by itself.
+- All houses share one model, nobody can go inside, and doors, garages and windows do not open. The driveway position is fixed.
+- Faces do not move: no blinking, no expressions. Clothes and hair are stiff. In a full street the same person can appear twice.
+- Boxes of spare parts and items held in the hands were not remodelled.
+- Hands can end a little short of a part when the player works from far away, and may pass through bodywork.
+- A big tire held in first person is mostly below the view, so its hands are not seen.
+- Small parts win over large panels on the same line of sight. In third person, looking over the closed trunk from the
+  side can select the rear tire behind it; standing straight behind the car avoids that.
+- The passenger's door mirror only reflects the sky, and working mirrors are updated at a quarter of the frame rate each.
+- Traffic does not use the road to the proving ground and never turns into the businesses. The police do not exist:
+  the player can run red lights and speed without a penalty, and is not charged for damage to other cars.
+- Traffic cars show no dents after a crash, and people keep to their paths apart from jumping aside.
+- Traffic cars and people are not saved; the streets are filled anew when the game is loaded.
+- Wipers and the lights of traffic cars work by themselves; the player has no wiper switch.
+- Windows do not open yet. One job at a time.
+- All four cars share the same engine bay layout and engine sound character, and parts fit every model at the same price.
+- Upgrades cannot be taken off again and do not show on the car, except for the respray.
+- The rear doors of the four-door Marlin do not open, and the tail lamps of the Finch stay on the body when the hatch opens.
+- Traffic cars carry the artist's number plates, all the same on cars of one kind. Badges show invented makes, not the names in the game.
+- Seen from very close, the cars show flat edges on round shapes, such as steering wheels: they are models for games on weaker computers.
+- Mileage falls in value only up to 250,000 km, and buying a car is final: the dealer pays far less than the new price.
+- The tab has no limit for given-up jobs and no interest, so a player can live on advances by giving up jobs.
+- Nobody can be seen at the fuel stations, and fuel canisters cannot be refilled at the pump.
+- Prices and wages come from calculation, not from long play; they may need tuning.
+- Nothing limits how much can be carried; even an engine fits in the inventory.
+- Parts bolted to the engine leave and return with it when the whole engine is swapped.
+- Many parts look like a labelled box while held in the hands.
+- Sounds have been checked for signal level only; how they sound needs a human ear.
+
+- Only hood, trunk, doors and bumpers dent; the fenders, roof and frame keep their shape.
+- No standalone .exe yet: exporting needs Godot's export templates, a separate download.

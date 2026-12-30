@@ -1,0 +1,21 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/vehicles/marlin_1300.tscn" id="1"]
+[ext_resource type="Resource" path="res://data/vehicles/harrier_gt.tres" id="2"]
+
+[sub_resource type="BoxShape3D" id="low"]
+size = Vector3(1.54, 0.46, 4.2)
+
+[sub_resource type="BoxShape3D" id="cab"]
+size = Vector3(1.14, 0.4, 1.3)
+
+[node name="HarrierGT" instance=ExtResource("1")]
+config = ExtResource("2")
+
+[node name="LowerShape" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.52, 0.04)
+shape = SubResource("low")
+
+[node name="CabinShape" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.98, 0.42)
+shape = SubResource("cab")
