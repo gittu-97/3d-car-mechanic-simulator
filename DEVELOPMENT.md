@@ -9,9 +9,9 @@ a reviewed screenshot.
 
 - Play: double-click `play.cmd`, or `godot --path C:\CarDesigner`
 - Edit: `godot --path C:\CarDesigner --editor`
-- Test: `powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1` (98 suites, eight at a time; 7 to 27 minutes, depending on how fast the laptop runs).
+- Test: `powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1` (99 suites, eight at a time; 7 to 27 minutes, depending on how fast the laptop runs).
   A single suite: `-Suites career`; in third person: `-Suites wheels+third`; with another car: `-Suites swap_bay@finch_900` (through `-Command "& ..."` for several)
-- Review renders: `godot --path . res://tests/screenshots.tscn -- --out=<existing folder>`, plus `--character`, `--cost` (frame time of the character), `--houses`, `--controls`, `--service`, `--economy`, `--career`, `--town` or `--shells` for those views
+- Review renders: `godot --path . res://tests/screenshots.tscn -- --out=<existing folder>`, plus `--character`, `--cost` (frame time of the character), `--houses`, `--controls`, `--service`, `--economy`, `--career`, `--town`, `--city` or `--shells` for those views
 
 ## Controls
 
