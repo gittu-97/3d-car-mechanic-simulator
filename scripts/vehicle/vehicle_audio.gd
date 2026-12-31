@@ -17,13 +17,15 @@ func _ready() -> void:
 	_add_loop(&"roll", SoundBank.rumble())
 	_add_loop(&"horn", SoundBank.horn())
 	_add_loop(&"spray", SoundBank.hiss())
-	for key: StringName in [&"clunk", &"crash", &"tick", &"gear", &"shutdown"]:
+	for key: StringName in [&"clunk", &"crash", &"tick", &"gear", &"shutdown", &"thump", &"bang"]:
 		_add(key, SoundBank.one_shot(key))
 	await _vehicle.ready
 	_vehicle.engine.stopped.connect(func(_stalled: bool) -> void: _shot(&"shutdown", 0.7))
 	_vehicle.engine.start_failed.connect(func(clicked: bool) -> void: _shot(&"tick" if clicked else &"shutdown", 0.8))
 	_vehicle.gearbox.shifted.connect(func(_gear: int) -> void: _shot(&"gear", 0.35))
 	_vehicle.impact.connect(func(delta: float) -> void: _shot(&"crash", clampf(delta / 8.0, 0.15, 1.0)))
+	_vehicle.jolted.connect(func(strength: float, wheel: VehicleWheel) -> void:
+		_shot(&"bang" if wheel.on_thing is RoadRelief.Hole else &"thump", 0.15 + 0.75 * strength))
 	for panel: HingedPanel in _vehicle.model.panels.values():
 		panel.moved.connect(_on_panel_moved.bind(panel))
 

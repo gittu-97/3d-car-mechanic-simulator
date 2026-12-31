@@ -5,6 +5,8 @@ extends RefCounted
 const CORNER_C := 1.35  ## slip-angle curve; with SurfaceMap.bite() it peaks near 9 degrees on asphalt, 18 on grass
 const DIP_RATE := 1.5  ## m/s, softens the edge between road and field
 const LATERAL_RELAX := 0.8
+const DROP := 75.0  ## m/s2 at which the spring pushes a hanging wheel down: a fast car flies over the first part of a hole
+const SQUASH := 0.6  ## the tire gives way at an edge, so it pushes the car back less than a hard one
 
 var front: bool
 var driven: bool
@@ -27,6 +29,11 @@ var damping_factor := 1.0
 var spring_factor := 1.0
 var slip_speed := 0.0  ## m/s of sliding at the contact, for audio
 
+var rise := 0.0  ## m that a speed bump lifts, or a pothole lowers, this wheel
+var climb := 0.0  ## m/s at which the road lifts it: how hard it hits an edge
+var on_thing: Object = null  ## the RoadRelief.Bump or Hole below it
+
+var _fall := 0.0
 var _forward := Vector3.FORWARD
 var _right := Vector3.RIGHT
 var _v_long := 0.0
@@ -64,16 +71,22 @@ func update_contact(body: RigidBody3D, space: PhysicsDirectSpaceState3D, query: 
 	var up := body.global_basis.y
 	var origin := body.to_global(top)
 	query.from = origin + up * 0.25
-	query.to = origin - up * (travel + radius)
+	query.to = origin - up * (travel + radius + RoadRelief.BUMP_HEIGHT)  # a bump may reach a wheel that hangs over the flat road
 	var hit := space.intersect_ray(query)
 	var previous := compression
 	grounded = not hit.is_empty() and up.dot(hit.normal) > 0.3
+	if grounded:
+		contact = hit.position
+		normal = hit.normal
+		_follow_relief(body, hit.collider, dt)
+		grounded = (origin - contact).dot(up) <= travel + radius
+	else:
+		_forget_relief()
 	if not grounded:
 		compression = move_toward(compression, 0.0, 2.0 * dt)
 		load = 0.0
+		climb = 0.0
 		return
-	contact = hit.position
-	normal = hit.normal
 	surface = SurfaceMap.kind_for(hit.collider, contact)
 	_dip = move_toward(_dip, SurfaceMap.dip(surface, contact), DIP_RATE * dt)
 	var distance := (origin - contact).dot(up) + _dip
@@ -83,6 +96,38 @@ func update_contact(body: RigidBody3D, space: PhysicsDirectSpaceState3D, query: 
 	load = rate * compression + damper * clampf((compression - previous) / dt, -3.0, 3.0)
 	load += maxf(0.0, compression - travel + 0.02) * _config.spring_rate * 10.0  # bump stop
 	load = maxf(0.0, load)
+
+
+## Speed bumps and potholes: moves the contact up or down and tilts it towards the edge the tire touches.
+func _follow_relief(body: RigidBody3D, ground: Object, dt: float) -> void:
+	var map: SurfaceMap = ground.get_meta(&"surface_map", null)
+	if map == null or map.relief == null:
+		_forget_relief()
+		return
+	var here := Vector2(contact.x, contact.z)
+	var heading := -body.global_basis.z.rotated(body.global_basis.y, steer)
+	var ahead := Vector2(heading.x, heading.z).normalized()
+	var stand := map.relief.tire(here, ahead, radius)
+	on_thing = map.relief.touched(here, ahead) if stand.x != 0.0 or rise != 0.0 else null
+	if stand.x < rise:
+		_fall += DROP * dt
+		rise = maxf(stand.x, rise - _fall * dt)
+		climb = 0.0
+	else:
+		_fall = 0.0
+		climb = lerpf(climb, (stand.x - rise) / dt, 0.5)
+		rise = stand.x
+	contact += normal * rise
+	if rise == stand.x and stand.y != 0.0:
+		var lean := stand.y * SQUASH
+		normal = (normal * sqrt(1.0 - lean * lean) - heading.slide(normal).normalized() * lean).normalized()
+
+
+func _forget_relief() -> void:
+	rise = 0.0
+	climb = 0.0
+	_fall = 0.0
+	on_thing = null
 
 
 func prepare_tire(body: RigidBody3D) -> void:

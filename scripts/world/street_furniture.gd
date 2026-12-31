@@ -263,7 +263,7 @@ func _place_things() -> void:
 		world.standing.append(Vector3(at.x, 0.4, at.z))
 		Props.put(self, &"hydrant", at, PI if data[1] > 0.0 else 0.0, 1.0, VIEW)
 		world.add_solid(Vector3(0.26, 0.75, 0.26), at + Vector3(0, 0.38, 0))
-	# Manhole covers and repaired spots make the asphalt look used
+	# Repaired spots make the asphalt look used
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var patches := MeshBuilder.new()
@@ -272,9 +272,9 @@ func _place_things() -> void:
 		var lane := rng.randf_range(-3.4, 3.4)
 		if absf(x - World.AVENUE_X) < 9.0 or World.ZEBRAS.any(func(z: float) -> bool: return absf(x - z) < 4.0):
 			continue
-		if i % 3 == 0:
-			_things.tinted(Color(0.09, 0.09, 0.1)).cylinder(Vector3(x, -0.004, lane), Vector3.UP, 0.33, 0.02, 20)
-		else:
+		if i % 3 != 0:
 			var h := Vector2(rng.randf_range(0.7, 2.6), rng.randf_range(0.4, 1.0))
+			if not world.hazards.is_free(Rect2(Vector2(x, lane) - h, h * 2.0), 0.1):
+				continue
 			patches.quad(Vector3(x - h.x, 0.004, lane - h.y), Vector3(x + h.x, 0.004, lane - h.y), Vector3(x + h.x, 0.004, lane + h.y), Vector3(x - h.x, 0.004, lane + h.y))
 	PlanarMirror.lay(patches.instance(Surfaces.street(&"oldasphalt", Color(0.85, 0.85, 0.86)), self, "RoadRepairs"))

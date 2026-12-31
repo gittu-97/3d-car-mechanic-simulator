@@ -45,7 +45,7 @@ var crouching := false
 
 func _ready() -> void:
 	collision_layer = Layers.PLAYER
-	collision_mask = Layers.SOLID | Layers.PEOPLE
+	collision_mask = Layers.SOLID | Layers.PEOPLE | Layers.ROAD
 	shape.shape = shape.shape.duplicate()
 	body.top_level = true
 	body.load_model()

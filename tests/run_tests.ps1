@@ -1,7 +1,7 @@
 # Runs every gameplay suite headless and in parallel, the longest first. Exit code 0 = all passed.
 param([string[]]$Suites = @('swap_bay', 'actions', 'actions+third', 'actions_work', 'actions_work+third', 'third_person', 'wheels+third', 'fluids+third', 'battery+third', 'station+third', 'interact+third', 'seat', 'first_person', 'character', 'models', 'houses', 'broken_save', 'guards', 'gamepad', 'pad_menus', 'main_menu', 'controls', 'swap_body', 'swap_corners', 'upgrades', 'traffic_1', 'traffic_3', 'traffic_4', 'people_1', 'traffic_2', 'people_2',
         'weather', 'dealer', 'job_by_hand', 'traffic_meets', 'swap_under', 'station', 'world', 'player', 'interact', 'entry',
-        'drive', 'topspeed', 'handling', 'surfaces', 'offroad', 'offroad@finch_900', 'offroad@bison_4x4', 'offroad@harrier_gt', 'find_brakes', 'find_brakes@harrier_gt', 'crash', 'manual', 'start', 'fuel', 'oil', 'cooling',
+        'drive', 'topspeed', 'handling', 'surfaces', 'offroad', 'offroad@finch_900', 'offroad@bison_4x4', 'offroad@harrier_gt', 'hazards', 'hazards_drive', 'hazards_drive@finch_900', 'hazards_drive@bison_4x4', 'hazards_drive@harrier_gt', 'find_brakes', 'find_brakes@harrier_gt', 'crash', 'manual', 'start', 'fuel', 'oil', 'cooling',
         'electrical', 'wear', 'damage', 'effects', 'persist', 'perf', 'inventory', 'battery', 'wheels', 'fluids',
         'unfitted', 'money', 'shop', 'jobs', 'persist_jobs', 'career', 'persist_career', 'people_meet', 'shelter', 'daylight',
         'signals', 'city', 'art', 'looks', 'graphics', 'bodies', 'persist_world', 'model@finch_900', 'model@marlin_1300', 'model@bison_4x4', 'model@harrier_gt', 'swap_bay@finch_900', 'swap_bay@bison_4x4', 'swap_bay@harrier_gt',

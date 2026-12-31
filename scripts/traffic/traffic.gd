@@ -80,6 +80,10 @@ func distance_to_player(node: Node3D) -> float:
 	return node.global_position.distance_to(_player.global_position)
 
 
+func relief() -> RoadRelief:
+	return _world.hazards.relief
+
+
 func active() -> Array[TrafficCar]:
 	return cars.filter(func(car: TrafficCar) -> bool: return car.state != TrafficCar.State.PARKED)
 

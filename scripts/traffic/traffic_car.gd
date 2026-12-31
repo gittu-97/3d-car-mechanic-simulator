@@ -14,6 +14,7 @@ const PASS_SPACE := 7.5  ## metres to something that will not move, enough to st
 const PASS_OFFSET := 3.5
 const PASS_SLOPE := 0.5  ## sideways metres per metre
 const PASS_SPEED := 5.0
+const FEEL := 80.0  ## m from the player within which it rocks over bumps and potholes
 const HALF := 0.92  ## half width used when looking ahead
 
 var traffic: Traffic
@@ -42,6 +43,8 @@ var _crash_time := 0.0
 var _return_from := Transform3D.IDENTITY
 var _return := 0.0
 var _spin := 0.0
+var _away := INF  ## m from the player
+var rock := Vector3.ZERO  ## lift in m, pitch and roll in rad from what lies on the road
 var _heading := Vector2(0, -1)
 var _blink := 0.0
 var _lamps: Dictionary[CarShell.Part, bool] = {}
@@ -268,8 +271,22 @@ func _path_transform() -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, atan2(-_heading.x, -_heading.y) - lean), Vector3(middle.x, 0.0, middle.y))
 
 
-func _follow() -> void:
-	global_transform = _path_transform()
+func _follow(dt := 1.0) -> void:
+	var flat := _path_transform()
+	var goal := Vector3.ZERO
+	if _away < FEEL:
+		var relief := traffic.relief()
+		var high: Array[float] = []
+		for z: float in [config.front_axle_z, config.rear_axle_z]:
+			for x: float in [-0.5, 0.5]:
+				var wheel := flat * Vector3(x * config.track_width, 0, z)
+				high.append(relief.height(Vector2(wheel.x, wheel.z)))
+		goal = Vector3((high[0] + high[1] + high[2] + high[3]) * 0.25, (high[0] + high[1] - high[2] - high[3]) * 0.5 / config.wheelbase(),
+				(high[0] + high[2] - high[1] - high[3]) * 0.5 / config.track_width)
+	rock = rock.lerp(goal, 1.0 - exp(-28.0 * dt)) if rock.distance_squared_to(goal) > 1e-9 else goal
+	if rock != Vector3.ZERO:
+		flat *= Transform3D(Basis(Vector3.RIGHT, rock.y) * Basis(Vector3.BACK, -rock.z), Vector3(0, rock.x, 0))
+	global_transform = flat
 
 
 # --- Thinking ---------------------------------------------------------------
@@ -286,7 +303,7 @@ func _physics_process(dt: float) -> void:
 			speed = maxf(0.0, speed + _goal_accel * dt)
 			_advance(speed * dt)
 			lateral = move_toward(lateral, passing, speed * PASS_SLOPE * dt)
-			_follow()
+			_follow(dt)
 			_spin = fposmod(_spin + speed * dt / config.wheel_radius, TAU)
 		State.CRASHED:
 			_lie_there(dt)
@@ -522,6 +539,7 @@ func _lamp(part: CarShell.Part, on: bool) -> void:
 func _show(dt: float) -> void:
 	_blink = fposmod(_blink + dt, 0.72)
 	var away := traffic.distance_to_player(self)
+	_away = away
 	if away < 90.0:
 		_turn_wheels()
 	if (_think + 3) % 5 != 0 and state != State.CRASHED:

@@ -651,6 +651,197 @@ func suite_offroad() -> void:
 	check(wheels_on.size() > 1 and jolt < 0.6 and car.condition.overall_health() > 99.0, "crossing the edge of the road is smooth (%.2f m/s, %d surfaces)" % [jolt, wheels_on.size()])
 
 
+## Where bumps, potholes and grates lie, and that steam comes from grates only.
+func suite_hazards() -> void:
+	var hazards := main.world.hazards
+	var relief := hazards.relief
+	var kinds := hazards.grates.map(func(grate: RoadHazards.Grate) -> int: return grate.kind)
+	print("    %d bumps, %d potholes, %d drains, %d grates, %d covers, %d plumes" % [relief.bumps.size(), relief.holes.size(), kinds.count(0), kinds.count(1), kinds.count(2), hazards.plumes.size()])
+	check(relief.bumps.size() >= 10 and relief.holes.size() >= 40 and range(3).all(func(kind: int) -> bool: return kinds.count(kind) >= 15), "there are enough of each")
+	var overlaps := 0
+	for i in hazards.taken.size():
+		for k in i:
+			overlaps += int(hazards.taken[i].intersects(hazards.taken[k]))
+	check(overlaps == 0, "nothing lies on anything else (%d)" % overlaps)
+	# Checked against the real outlines, not against the rectangles they were placed with
+	var stray := 0
+	var hidden := 0
+	var covers: Array[Rect2] = []
+	for crossing in StreetPlan.crossings():
+		covers.append(Rect2(crossing.a, Vector2.ZERO).expand(crossing.b).grow(1.1))
+	for x: float in World.ZEBRAS:
+		covers.append(Rect2(x - 1.1, -4.5, 2.2, 9.0))
+	var outlines: Array[PackedVector2Array] = []
+	for bump in relief.bumps:
+		var side := Vector2(bump.along.y, bump.along.x) * bump.half
+		var long := bump.along * RoadRelief.BUMP_HALF
+		outlines.append(PackedVector2Array([bump.at - side - long, bump.at - side + long, bump.at + side + long, bump.at + side - long]))
+	for hole in relief.holes:
+		var ring := PackedVector2Array()
+		for k in 16:
+			var p := Vector2.from_angle(k * TAU / 16.0) * hole.half
+			ring.append(hole.at + Vector2(cos(hole.turn), -sin(hole.turn)) * p.x + Vector2(sin(hole.turn), cos(hole.turn)) * p.y)
+		outlines.append(ring)
+	for grate in hazards.grates:
+		var area := grate.area()
+		outlines.append(PackedVector2Array([area.position, area.position + Vector2(area.size.x, 0), area.end, area.position + Vector2(0, area.size.y)]))
+	for outline in outlines:
+		for p in outline:
+			var on_road := StreetPlan.streets.any(func(street: StreetPlan.Street) -> bool:
+				var beside := absf((p.y if street.along_x else p.x) - street.at)
+				return beside < street.width * 0.5 and street.touches(p.x if street.along_x else p.y))
+			stray += int(not on_road or main.world.sidewalks.any(func(area: Rect2) -> bool: return area.has_point(p)))
+			hidden += int(covers.any(func(area: Rect2) -> bool: return area.has_point(p)))
+	check(stray == 0, "all lie on the road, none reaches a pavement (%d corners do)" % stray)
+	check(hidden == 0, "none lies on a zebra crossing (%d corners do)" % hidden)
+	var touching := 0
+	for i in outlines.size():
+		for k in i:
+			touching += int(not Geometry2D.intersect_polygons(outlines[i], outlines[k]).is_empty())
+	check(touching == 0, "their outlines do not touch either (%d)" % touching)
+	var main_road := func(at: Vector2) -> bool: return absf(at.y) < 5.0
+	var highway := func(at: Vector2) -> bool: return absf(at.x) > World.LOOP.x - 12.0 or absf(at.y) > World.LOOP.y - 12.0
+	check(relief.bumps.all(func(bump: RoadRelief.Bump) -> bool: return not main_road.call(bump.at) and not highway.call(bump.at)), "no speed bump on Broadway or the highway")
+	check(relief.bumps.all(func(bump: RoadRelief.Bump) -> bool: return StreetPlan.streets.any(func(street: StreetPlan.Street) -> bool: return street.along_x == (bump.along.x != 0.0) and bump.at.is_equal_approx(street.point(bump.at.x if street.along_x else bump.at.y)))), "every bump lies square across its street")
+	# Steam
+	var steaming := hazards.grates.filter(func(grate: RoadHazards.Grate) -> bool: return grate.steaming)
+	check(hazards.plumes.size() == steaming.size() and steaming.size() < hazards.grates.size() / 2, "steam from %d of %d grates" % [steaming.size(), hazards.grates.size()])
+	check(hazards.plumes.all(func(plume: GPUParticles3D) -> bool: return hazards.grate_of(plume) != null and absf(plume.global_position.y) < 0.03), "each plume stands exactly on its grate")
+	var elsewhere := 0
+	for node: Node in main.world.find_children("*", "GPUParticles3D", true, false) + main.world.find_children("*", "CPUParticles3D", true, false):
+		var emitter := node as GPUParticles3D
+		if emitter and emitter.draw_pass_1.surface_get_material(0) is ShaderMaterial and not emitter.one_shot and emitter not in hazards.plumes:
+			elsewhere += 1
+	check(elsewhere == 0, "and no steam comes from anywhere else (%d)" % elsewhere)
+	var process: ParticleProcessMaterial = hazards.plumes[0].process_material
+	check(process.gravity.x > 0.05 and process.gravity.normalized().dot(Vector3(RoadHazards.WIND.x, 0, RoadHazards.WIND.y)) > 0.8, "the wind takes it along")
+	# Feet
+	var bump := relief.bumps[0]
+	var from := bump.at - bump.along * 1.6
+	player.place(Vector3(from.x, 0.05, from.y), Vector3(bump.at.x, 1.6, bump.at.y))
+	key(KEY_W, true)
+	var highest := 0.0
+	for i in 180:
+		await get_tree().physics_frame
+		highest = maxf(highest, player.global_position.y)
+	key(KEY_W, false)
+	check(highest > 0.05 and player.global_position.distance_to(Vector3(from.x, 0, from.y)) > 2.5, "people step over a bump (%.2f m high)" % highest)
+	# Drivers
+	var slow := 0
+	for lane in main.world.network.lanes:
+		for i in lane.points.size():
+			if relief.bumps.any(func(one: RoadRelief.Bump) -> bool: return one.at.distance_to(lane.points[i]) < 3.0):
+				slow += int(lane.limits[i] <= RoadHazards.SLOW)
+	check(slow >= relief.bumps.size() * 2, "traffic slows down for bumps in both lanes (%d places)" % slow)
+	player.place(Vector3(bump.at.x, 0.2, bump.at.y) + Vector3(bump.along.y, 0, bump.along.x) * 7.0, Vector3(bump.at.x, 1, bump.at.y))
+	await _start_traffic(1.0 / Traffic.MOST)
+	var one := main.traffic.cars[0]
+	var best: RoadNetwork.Lane = null
+	var begin := 0.0
+	for lane in main.world.network.lanes:
+		for i in range(12, lane.points.size()):
+			if best == null and lane.points[i].distance_to(bump.at) < 2.6:
+				best = lane
+				begin = i * lane.spacing - 22.0
+	one.start(best, begin)
+	var lifted := 0.0
+	var tilted := 0.0
+	var speed := INF
+	for i in 120 * 8:
+		await get_tree().physics_frame
+		if one.rock.x > 0.01:
+			speed = minf(speed, one.speed)
+		lifted = maxf(lifted, one.rock.x)
+		tilted = maxf(tilted, absf(one.rock.y))
+	check(lifted > 0.02 and tilted > 0.01 and speed < 8.0, "a car of the traffic rocks over it: %.0f mm, %.1f degrees, %.0f km/h" % [lifted * 1000.0, rad_to_deg(tilted), speed * 3.6])
+	await _start_traffic(0.0)
+
+
+## Drives over one place and tells what the car felt.
+func _ride_over(at: Vector2, along: Vector2, speed: float, beside := 0.0) -> Dictionary:
+	var right := Vector2(-along.y, along.x)
+	var from := at - along * (3.5 + speed * 0.25) + right * beside
+	renew()
+	await drive_from(Vector3(from.x, 0.02, from.y), atan2(-along.x, -along.y))
+	launch(speed, 2 if speed > 6.0 else 1)
+	var rest: Array = car.wheels.map(func(wheel: VehicleWheel) -> float: return wheel.compression)
+	var felt := {"most": [0.0, 0.0, 0.0, 0.0], "least": [0.0, 0.0, 0.0, 0.0], "rise": [0.0, 0.0, 0.0, 0.0], "sink": [0.0, 0.0, 0.0, 0.0], "lift": 0.0, "jolts": [], "pull": 0.0, "turn": 0.0, "crash": 0.0, "shake": 0.0, "loud": false, "splash": false}
+	var on_jolt := func(strength: float, wheel: VehicleWheel) -> void: felt.jolts.append([strength, wheel.on_thing])
+	var on_crash := func(delta: float) -> void: felt.crash = maxf(felt.crash, delta)
+	car.jolted.connect(on_jolt)
+	car.impact.connect(on_crash)
+	var yaw := car.global_rotation.y
+	var sounds := car.find_children("*", "VehicleAudio", true, false)[0] as VehicleAudio
+	var effects := car.get_node("Effects") as VehicleEffects
+	for i in 120 * 8:
+		await get_tree().physics_frame
+		if (Vector2(car.global_position.x, car.global_position.z) - at).dot(along) > 2.6 + speed * 0.25:
+			break  # before it reaches the next thing
+		for k in 4:
+			var wheel := car.wheels[k]
+			felt.most[k] = maxf(felt.most[k], wheel.compression - rest[k])
+			felt.least[k] = minf(felt.least[k], wheel.compression - rest[k])
+			felt.rise[k] = maxf(felt.rise[k], wheel.rise)
+			felt.sink[k] = minf(felt.sink[k], wheel.rise)
+		felt.lift = maxf(felt.lift, absf(car.linear_velocity.y))
+		if absf(car.pull) > absf(felt.pull):
+			felt.pull = car.pull
+		felt.turn = maxf(felt.turn, absf(wrapf(car.global_rotation.y - yaw, -PI, PI)))
+		felt.loud = felt.loud or sounds._players[&"thump"].playing or sounds._players[&"bang"].playing
+		felt.splash = felt.splash or effects._splash > 0.0
+		felt.shake = maxf(felt.shake, (car.get_node("CameraRig") as VehicleCameraRig)._shake)
+	car.jolted.disconnect(on_jolt)
+	car.impact.disconnect(on_crash)
+	felt["health"] = car.condition.overall_health()
+	return felt
+
+
+func suite_hazards_drive() -> void:
+	var relief := main.world.hazards.relief
+	# The tire on its own
+	var hole: RoadRelief.Hole = relief.holes.reduce(func(a: RoadRelief.Hole, b: RoadRelief.Hole) -> RoadRelief.Hole: return a if a.half.y * a.depth > b.half.y * b.depth else b)
+	check(relief.height(hole.at) < -hole.depth * 0.6 and relief.height(hole.at + Vector2(hole.half.x * 1.5, 0).rotated(-hole.turn)) == 0.0, "the biggest pothole is %.0f mm deep and %.1f m long" % [-relief.height(hole.at) * 1000.0, hole.half.x * 1.2])
+	check(relief.tire(hole.at, Vector2(1, 0), 0.3).x > relief.height(hole.at) - 0.001, "a tire never goes deeper than the hole")
+	var small := RoadRelief.new()
+	small.add_hole(Vector2.ZERO, 0.0, Vector2.ONE * 0.12, 0.07, 0, 0.0)
+	check(small.tire(Vector2.ZERO, Vector2(1, 0), 0.3).x > -0.02, "and bridges a small one (%.0f mm)" % (small.tire(Vector2.ZERO, Vector2(1, 0), 0.3).x * 1000.0))
+	# Speed bump, slowly and fast
+	var bump: RoadRelief.Bump = relief.bumps.filter(func(one: RoadRelief.Bump) -> bool: return not relief.holes.any(func(near: RoadRelief.Hole) -> bool: return near.at.distance_to(one.at) < 11.0))[0]
+	var slow := await _ride_over(bump.at, bump.along, 4.0, 2.0)
+	var fast := await _ride_over(bump.at, bump.along, 11.0, 2.0)
+	for data: Array in [["14 km/h", slow], ["40 km/h", fast]]:
+		var felt: Dictionary = data[1]
+		print("    bump at %s: springs in by %s mm, out by %s mm, up to %.2f m/s, %d jolts, crash %.2f" % [data[0], felt.most.map(func(m: float) -> int: return roundi(m * 1000)), felt.least.map(func(m: float) -> int: return roundi(m * 1000)), felt.lift, felt.jolts.size(), felt.crash])
+		check(felt.rise.all(func(high: float) -> bool: return high > RoadRelief.BUMP_HEIGHT * 0.85), "all four wheels climb the bump at %s" % data[0])
+		check(felt.most.all(func(m: float) -> bool: return m > 0.015) and felt.least.all(func(m: float) -> bool: return m < -0.008), "each spring is pressed in and rebounds at %s" % data[0])
+		check(felt.crash == 0.0 and felt.health > 99.5, "and it does no crash damage at %s" % data[0])
+	var hardest := func(felt: Dictionary) -> float: return felt.jolts.map(func(jolt: Array) -> float: return jolt[0]).max() if not felt.jolts.is_empty() else 0.0
+	check(hardest.call(fast) > hardest.call(slow) + 0.1, "the knock is harder at speed: %.2f and %.2f" % [hardest.call(slow), hardest.call(fast)])
+	check(fast.jolts.size() >= 2 and fast.jolts.all(func(jolt: Array) -> bool: return jolt[1] is RoadRelief.Bump) and fast.loud and fast.shake > 0.1, "it thumps, and the view trembles (%.2f)" % fast.shake)
+	check(absf(fast.turn) < deg_to_rad(4.0), "the car stays on its course")
+	# Pothole under the left wheels
+	var along := Vector2(1, 0) if StreetPlan.streets.any(func(street: StreetPlan.Street) -> bool: return street.along_x and absf(street.at - hole.at.y) < street.width * 0.5) else Vector2(0, 1)
+	var half_track := car.config.track_width * 0.5
+	for speed: float in [3.0, 10.0]:
+		var felt := await _ride_over(hole.at, along, speed, half_track)
+		print("    pothole at %.0f km/h: wheels sink %s mm, springs in by %s mm, %d jolts, pull %.1f degrees, crash %.2f" % [speed * 3.6, felt.sink.map(func(m: float) -> int: return roundi(m * 1000)), felt.most.map(func(m: float) -> int: return roundi(m * 1000)), felt.jolts.size(), rad_to_deg(felt.pull), felt.crash])
+		check(felt.sink[0] < -0.02 and felt.sink[0] < felt.sink[1] - 0.015, "the wheel in the hole drops at %.0f km/h, the one beside it does not" % (speed * 3.6))
+		check(felt.crash == 0.0 and felt.health > 99.5, "without crash damage")
+		if speed > 5.0:
+			check(felt.jolts.size() >= 1 and felt.jolts[0][1] is RoadRelief.Hole and felt.loud, "it bangs")
+			check(felt.pull > 0.003, "the steering is pulled to the side of the hole (%.1f degrees)" % rad_to_deg(felt.pull))
+			check(felt.turn < deg_to_rad(12.0), "but the car can be held")
+	# An even road stays even
+	var flat := await _ride_over(Vector2(-200, 0), Vector2(1, 0), 11.0)
+	check(flat.jolts.is_empty() and flat.rise.max() == 0.0 and absf(flat.pull) < 1e-4, "nothing is felt on Broadway")
+	# Standing on a bump
+	car.teleport(Transform3D(Basis(Vector3.UP, atan2(-bump.along.x, -bump.along.y)), Vector3(bump.at.x, 0.05, bump.at.y) - Vector3(bump.along.x, 0, bump.along.y) * -car.config.front_axle_z))
+	await seconds(2.0)
+	var at := car.global_position
+	await seconds(2.0)
+	check(at.distance_to(car.global_position) < 0.01 and car.wheels[0].rise > 0.05, "a car can park on a bump")
+
+
 func suite_crash() -> void:
 	# House wall at 21 m north of Broadway
 	var hits: Array[float] = []
@@ -3306,9 +3497,8 @@ func _daytime() -> void:
 	for shader: String in ["foliage", "meadow", "imposter"]:
 		check("leaf_light(" in FileAccess.get_file_as_string("res://assets/shaders/%s.gdshader" % shader), "light comes through leaves: " + shader)
 	check(Surfaces.bark().shader.resource_path.ends_with("bark.gdshader"), "trunks sway")
-	var plumes := main.world.get_node("StreetLife").get_children().filter(func(node: Node) -> bool: return node is GPUParticles3D and node.process_material.turbulence_enabled)
-	check(main.world.city.vents.size() > 5 and plumes.size() > main.world.city.vents.size(), "%d plumes of steam, %d of them on roofs" % [plumes.size(), main.world.city.vents.size()])
-	check(main.world.city.vents.all(func(at: Vector3) -> bool: return at.y > 8.0), "the vents are up there")
+	var plumes := main.world.hazards.plumes
+	check(plumes.size() > 12 and plumes.all(func(plume: GPUParticles3D) -> bool: return plume.process_material.turbulence_enabled), "%d plumes of curling steam" % plumes.size())
 	var probes: StreetProbes = main.world.get_node("StreetProbes")
 	check(probes.visible and probes.probes.size() == 10 and probes.probes.all(func(probe: ReflectionProbe) -> bool: return probe.update_mode == ReflectionProbe.UPDATE_ONCE and not probe.reflection_mask & PlanarMirror.GROUND_LAYER), "%d mirrors for paint and glass, drawn only when needed" % probes.probes.size())
 	var pace := SteadyPace.new()
