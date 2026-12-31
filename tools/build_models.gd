@@ -49,7 +49,57 @@ const MODELS := {
 	"bench": ["modular_street_seating", 9000, "bench", Vector3.ZERO],
 	"fence": ["modular_chainlink_fence", 1200, "fence", Vector3.ZERO],
 	"fence_post": ["modular_chainlink_fence", 500, "post", Vector3.ZERO],
+	# Along the desert road; pictures from tools/build_desert.mjs
+	"boulders": ["namaqualand_boulder_02", 3500, "", Vector3.ZERO],
+	"boulder_tall": ["namaqualand_boulder_03", 2000, "", Vector3.ZERO],
+	"boulder_flat": ["namaqualand_boulder_05", 2000, "", Vector3.ZERO],
+	"boulder_dark": ["namaqualand_boulder_06", 2000, "", Vector3.ZERO],
+	"outcrop": ["namaqualand_cliff_01", 5000, "", Vector3.ZERO],
+	"scrub_a": ["wild_rooibos_bush", 9000, "bush_c", Vector3.ZERO],
+	"scrub_b": ["wild_rooibos_bush", 9000, "bush_d", Vector3.ZERO],
+	"scrub_c": ["wild_rooibos_bush", 9000, "bush_e", Vector3.ZERO],
+	"dry_shrub": ["shrub_02", 5300, "02_d", Vector3.ZERO],
+	"quiver_tree": ["quiver_tree_02", 9000, "", Vector3.ZERO],
+	"dead_trunk": ["dead_quiver_trunk", 1500, "", Vector3.ZERO],
+	"dry_branch": ["dry_branches_medium_01", 1500, "01_c", Vector3.ZERO],
+	"power_pole": ["modular_electricity_poles", 4000, "preset_02", Vector3.ZERO],
+	"day_bed": ["vintage_day_bed", 2800, "", Vector3.ZERO],
+	"television": ["television_02", 2400, "", Vector3.ZERO],
+	"stove": ["electric_stove", 4000, "", Vector3.ZERO],
+	"sofa": ["sofa_02", 2800, "", Vector3.ZERO],
+	"picnic_table": ["wooden_picnic_table", 3500, "", Vector3.ZERO],
+	"plastic_chair": ["plastic_monobloc_chair_01", 2500, "", Vector3.ZERO],
+	"steel_shelves": ["steel_frame_shelves_01", 2500, "", Vector3.ZERO],
+	"bar_stool": ["bar_chair_round_01", 3500, "", Vector3.ZERO],
+	"wooden_table": ["painted_wooden_table", 700, "", Vector3.ZERO],
+	"wooden_chair": ["painted_wooden_chair_01", 800, "", Vector3.ZERO],
+	"cabinet": ["painted_wooden_cabinet", 2300, "", Vector3.ZERO],
+	"payphone": ["korean_public_payphone_01", 6000, "", Vector3.ZERO],
+	"covered_car": ["covered_car", 6000, "", Vector3.ZERO],
+	"milk": ["long_life_food", 1500, "milk", Vector3.ZERO],
+	"tomatoes": ["long_life_food", 1500, "tomatoes", Vector3.ZERO],
+	"beans": ["long_life_food", 1500, "beans", Vector3.ZERO],
+	"sardines": ["long_life_food", 1500, "sardines", Vector3.ZERO],
+	"water_jug": ["plastic_bottle_gallon", 3000, "", Vector3.ZERO],
+	"medical_box": ["medical_box", 3000, "", Vector3.ZERO],
+	"pistol": ["service_pistol", 5000, "", Vector3.ZERO],
+	"baseball_bat": ["baseball_bat", 1500, "", Vector3.ZERO],
+	"ammo_box": ["ammo_box", 2500, "", Vector3.ZERO],
+	"gas_bottle": ["propane_tank", 3000, "", Vector3.ZERO],
+	"fire_pit": ["stone_fire_pit", 3000, "", Vector3.ZERO],
+	"generator": ["portable_generator", 9000, "", Vector3.ZERO],
+	"boombox": ["boombox", 4000, "", Vector3.ZERO],
+	"flashlight": ["signal_flashlight", 3000, "", Vector3.ZERO],
 }
+## Where a material and its pictures do not have the same name
+const PICTURES := {
+	"boulder_02": "namaqualand_boulder_02", "boulder_03": "namaqualand_boulder_03", "drone_rock_01": "namaqualand_cliff_01", "Bar Chair": "bar_chair_round_01",
+	"wild_rooibos_bush_twigs": "wild_rooibos_bush", "wild_rooibos_bush_leaves": "wild_rooibos_bush", "wooden_picnic_table_table": "wooden_picnic_table_top",
+	"boombox_speakers": "boombox", "signal_flashlight_light": "signal_flashlight",
+}
+const TOO_LARGE := {"steel_shelves": 0.1}  ## downloads in other units
+## Left as they are: their many small leaves would not survive thinning out
+const LEAFY := ["wild_rooibos_bush", "shrub_02"]
 
 
 func _init() -> void:
@@ -76,24 +126,27 @@ func _make(name: String, root: String) -> void:
 			continue
 		for i in node.mesh.get_surface_count():
 			var kind := node.mesh.surface_get_material(i).resource_name
+			kind = PICTURES.get(kind, kind)
 			if kind.ends_with("_glass") and source != "mounted_fluorescent_lights" or kind.ends_with("_paper"):
 				continue
 			if not tools.has(kind):
 				tools[kind] = SurfaceTool.new()
 			(tools[kind] as SurfaceTool).append_from(node.mesh, i, place)
 	scene.free()
-	var turn := Transform3D(Basis.from_euler(data[3] * PI / 180.0), Vector3.ZERO)
+	var turn := Transform3D(Basis.from_euler(data[3] * PI / 180.0), Vector3.ZERO).scaled(Vector3.ONE * TOO_LARGE.get(name, 1.0))
 	var all := {}
 	var total := 0
 	for kind: String in tools:
 		var arrays := (tools[kind] as SurfaceTool).commit_to_arrays()
 		arrays[Mesh.ARRAY_VERTEX] = turn * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
-		arrays[Mesh.ARRAY_NORMAL] = turn * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array)
+		arrays[Mesh.ARRAY_NORMAL] = Transform3D(turn.basis.orthonormalized(), Vector3.ZERO) * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array)
 		all[kind] = arrays
 		total += _triangles(arrays)
 	var box := AABB()
 	for kind: String in all:
 		all[kind] = _thinned(all[kind], int(float(data[1]) * _triangles(all[kind]) / total))
+		if source in LEAFY:
+			all[kind][1] = {}
 		for v: Vector3 in all[kind][0][Mesh.ARRAY_VERTEX]:
 			box = AABB(v, Vector3.ZERO) if box == AABB() else box.expand(v)
 	var foot := Vector3(box.get_center().x, box.position.y, box.get_center().z)
@@ -147,6 +200,8 @@ func _placed(name: String, node: MeshInstance3D, wanted: String) -> Variant:
 			if id.ends_with("lid"):  # closed instead of leaning beside it
 				return Transform3D(Basis(Vector3.UP, 0.4), Vector3(0.5 if name == "trash_can" else -0.5, 0.86, 0))
 			return at
+		"pistol":
+			return at if id.ends_with("_a") else null
 	if wanted.begins_with("!"):
 		return null if id.contains(wanted.substr(1)) else at
 	return at if wanted == "" or id.contains(wanted) else null
@@ -233,6 +288,8 @@ func _material(source: String, kind: String) -> StandardMaterial3D:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		mat.alpha_scissor_threshold = 0.35
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if source in LEAFY:
+		mat.metallic = 0.0
 	if source == "plastic_crate_02":
 		mat.albedo_color = Color(1.0, 0.67, 0.0)
 	if kind == "modular_chainlink_fence_wire":
