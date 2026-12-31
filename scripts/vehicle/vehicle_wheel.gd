@@ -100,7 +100,7 @@ func update_contact(body: RigidBody3D, space: PhysicsDirectSpaceState3D, query: 
 
 ## Speed bumps and potholes: moves the contact up or down and tilts it towards the edge the tire touches.
 func _follow_relief(body: RigidBody3D, ground: Object, dt: float) -> void:
-	var map: SurfaceMap = ground.get_meta(&"surface_map", null)
+	var map: SurfaceMap = ground.get_meta(&"surface_map") if ground.has_meta(&"surface_map") else null
 	if map == null or map.relief == null:
 		_forget_relief()
 		return

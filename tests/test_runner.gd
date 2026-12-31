@@ -714,7 +714,9 @@ func suite_hazards() -> void:
 			elsewhere += 1
 	check(elsewhere == 0, "and no steam comes from anywhere else (%d)" % elsewhere)
 	var process: ParticleProcessMaterial = hazards.plumes[0].process_material
-	check(process.gravity.x > 0.05 and process.gravity.normalized().dot(Vector3(RoadHazards.WIND.x, 0, RoadHazards.WIND.y)) > 0.8, "the wind takes it along")
+	var push := Vector2(process.gravity.x, process.gravity.z)
+	var drift := 0.5 * push.length() * hazards.plumes[0].lifetime ** 2
+	check(push.normalized().dot(RoadHazards.WIND.normalized()) > 0.99 and drift > 0.5, "the wind takes it along (%.1f m)" % drift)
 	# Feet
 	var bump := relief.bumps[0]
 	var from := bump.at - bump.along * 1.6
