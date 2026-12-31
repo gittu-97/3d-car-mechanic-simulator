@@ -25,7 +25,7 @@ func _ready() -> void:
 	camera.top_level = true
 	camera.near = 0.04
 	camera.far = 1600.0
-	camera.fov = 72.0
+	camera.fov = Settings.field_of_view  # Lens opens it with speed
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(camera)
 	set_process(false)

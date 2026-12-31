@@ -69,6 +69,13 @@ func _ready() -> void:
 	mirrors.climate = world.climate
 	add_child(mirrors)
 
+	world.lights.player = player
+	LocalLights.highlight(player.body)
+	var lens := Lens.new()
+	lens.name = "Lens"
+	lens.player = player
+	add_child(lens)
+
 	hud = HUD.new(player)
 	add_child(hud)
 	pause_menu = PauseMenu.new()

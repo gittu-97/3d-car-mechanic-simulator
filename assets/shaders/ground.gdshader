@@ -9,6 +9,7 @@ uniform sampler2D soil_bumps : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float wet = 0.0;
 global uniform sampler2D sky_light : filter_linear_mipmap;
+global uniform sampler2D ground_mask : filter_linear_mipmap, repeat_disable;  // 1 = road, path, house
 
 varying vec3 place;
 
@@ -31,6 +32,12 @@ void fragment() {
 	lawn = mix(vec3(dot(lawn, vec3(0.3, 0.6, 0.1))), lawn, 0.8);
 	float bare = smoothstep(0.62, 0.74, mid * 0.65 + fine * 0.35);
 	vec3 earth = texture(soil, at / 2.1).rgb;
+	// Worn along paths and around doorways: first dry grass, then trodden earth, with a ragged edge
+	vec2 on_map = at / 880.0 + 0.5;
+	float trodden = max(textureLod(ground_mask, on_map, 1.0).r, textureLod(ground_mask, on_map, 2.0).r * 0.95);
+	float ragged = trodden + (mid - 0.5) * 0.5 + (fine - 0.5) * 0.55;
+	lawn *= mix(vec3(1.0), vec3(1.22, 1.02, 0.68), smoothstep(0.05, 0.4, ragged) * step(0.01, trodden));
+	bare = max(bare, smoothstep(0.34, 0.6, ragged) * smoothstep(0.02, 0.12, trodden));
 	ALBEDO = mix(lawn, earth, bare * 0.8) * mix(1.0, 0.62, wet);
 	NORMAL_MAP = mix(texture(grass_bumps, at / 1.9).rgb, texture(soil_bumps, at / 2.1).rgb, bare);
 	NORMAL_MAP_DEPTH = mix(1.0, 0.3, smoothstep(10.0, 60.0, away));

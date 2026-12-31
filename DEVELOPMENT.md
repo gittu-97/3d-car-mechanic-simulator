@@ -534,6 +534,30 @@ Video memory rose from 1341 to 1556 MB, the start takes 0.5 s longer. Not measur
 All 101 suites passed.
 Pictures: `docs/graphics_before_after.jpg` (left before, right after).
 
+## Light, plants and camera: complete
+
+| Wish | In the game |
+|---|---|
+| Sun and sky light | Warm sun (stronger than before), cool light in the shade; neutral in the shut garage |
+| AgX tone mapping | Replaces ACES; bright things fade to white softly |
+| SSAO and SSIL | SSAO was there; SSIL is new, high graphics only |
+| SDFGI | Works, but is off until switched on under Esc > View. It costs about 2 ms per frame and 350 MB of video memory, and shaded streets get darker |
+| Fog and ground mist | Depth fog was there. New: drifting mist over lawns and the pond in the morning, at night and after rain (`mist.gdshader`), thin over roads and paths |
+| Outward leaf normals, wind | Leaves are lit as one round canopy; the gusts are moving noise and the same for trees and grass. Pictures of distant trees made again |
+| Bending grass | `meadow.gdshader`: vertex alpha is 0 at the root and 1 at the tip |
+| Material mask | `ground_mask.gd`: dry grass, then earth along paths, at doorways, benches, lamps and the pond |
+| MultiMesh | `meadow.gd`: 20,000 tufts and 3,000 flowers around the camera, medium 7,000 and 800. They fade out at 23 m and cast no shadows; the thinner grass from before goes on to 62 m |
+| Fill light, local lights | `local_lights.gd`: weak light on the character in third person; 197 park lanterns and shop windows share 10 real lights |
+| Field of view, depth of field | `lens.gd`: 60 to 95 degrees, wider at speed; the background blurs when something is looked at from close by |
+| Edges, vignette, grain, dust | SMAA on top of 2x MSAA on high, smooth edges on leaves and grass, dark corners and grain, dust on the lens where something glows |
+| MSAA, VSync, shadows, fps | 4x MSAA measured, no visible gain over SMAA with 2x. New under Esc > View: VSync, frame limit, frame rate display. Shadow sizes stay as they were |
+
+Measured on 31 December like above, version before and this one in turn, two runs each, high: average of 18 still views 144 before, 120 to 124 now;
+Broadway 148 to 160 before, 134 to 138 now; drive 132 to 145 before, 114 to 116 now; garage 86 to 92 before, 83 to 84 now. Medium: 137 on average.
+In the rain the frame rate jumps between 60 and 125 with the same settings, probably because the graphics card changes its clock speed; this also
+happened before, but less often. Video memory 1556 before, 1651 MB now. Pictures: `docs/graphics2_before_after.jpg` (left before, right after).
+All 101 suites passed; `daylight` after a correction of the sun in a second run.
+
 ## Pending
 
 - A real recording of somebody getting into and out of a car: sitting down on a chair stands in for it (docs/ASSET_LIST.md, group 7)

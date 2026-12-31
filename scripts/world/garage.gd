@@ -151,6 +151,7 @@ func _build_shell() -> void:
 		light.position = Vector3(0, SIZE.y - 0.5, z)
 		light.omni_range = 9.0
 		light.light_energy = 0.95
+		light.light_specular = 0.25
 		light.light_color = Color(0.95, 0.97, 1.0)
 		add_child(light)
 	# The lamps shine to all sides, which would cost six pictures for shadows each. One beam downwards needs a single one.
@@ -164,7 +165,7 @@ func _build_shell() -> void:
 	down.spot_angle_attenuation = 0.7
 	down.light_energy = 3.2
 	down.light_color = Color(0.95, 0.97, 1.0)
-	down.light_specular = 0.04
+	down.light_specular = 0.0  # the tubes above it shine already
 	down.shadow_enabled = true
 	down.light_size = 0.35
 	down.shadow_blur = 1.5

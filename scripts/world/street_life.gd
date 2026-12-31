@@ -316,14 +316,17 @@ func _pond() -> void:
 		var centre := Vector3(middle.x, 0, middle.y)
 		var facing := (centre - at).normalized()
 		Props.put(self, &"bench", at, atan2(facing.x, facing.z), 0.88, 90.0)
+		world.trodden.append(Vector3(at.x + facing.x * 0.7, at.z + facing.z * 0.7, 2.6))
 		world.add_solid(Vector3(1.7, 0.9, 0.5), at + Vector3(0, 0.45, 0), atan2(facing.x, facing.z))
 		_park_lamp(at + facing.cross(Vector3.UP) * 1.6)
 	for x: float in [-250.0, -215.0, -180.0, -145.0, -110.0, -75.0, -40.0, -5.0]:
 		_park_lamp(Vector3(x, 0, -44.0))
 
 
-## Old-fashioned lamp with a globe. It glows without lighting the lawn.
+## Old-fashioned lamp with a globe. LocalLights gives it real light when somebody is near.
 func _park_lamp(at: Vector3) -> void:
+	world.lights.add_lantern(at + Vector3(0, 3.1, 0))
+	world.trodden.append(Vector3(at.x, at.z, 1.8))
 	_near.tinted(Color(0.02, 0.05, 0.04)).cylinder(at + Vector3(0, 1.5, 0), Vector3.UP, 0.05, 3.0, 10)
 	_near.cylinder(at + Vector3(0, 0.2, 0), Vector3.UP, 0.13, 0.4, 12)
 	var globe := PackedVector2Array()

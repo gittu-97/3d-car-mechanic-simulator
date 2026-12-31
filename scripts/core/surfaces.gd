@@ -90,6 +90,7 @@ static func foliage(surface: StringName, tint := Color.WHITE, sway := 0.03, vani
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://assets/shaders/foliage.gdshader")
 	mat.set_shader_parameter(&"leaves", picture(surface))
+	mat.set_shader_parameter(&"noise", noise())
 	mat.set_shader_parameter(&"tint", tint)
 	mat.set_shader_parameter(&"sway", sway)
 	mat.set_shader_parameter(&"vanish", vanish)

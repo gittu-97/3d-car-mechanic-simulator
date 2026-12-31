@@ -3183,6 +3183,103 @@ func suite_graphics() -> void:
 		check(loudest > 3000, "a sound reaches %d%% of full level" % (loudest * 100 / 32767))
 	var spray := car.get_node("Effects") as VehicleEffects if car.has_node("Effects") else null
 	check(spray == null or not spray._spray.emitting, "a parked car throws up no water")
+	await _graphics_two()
+
+func _graphics_two() -> void:
+	var climate := main.world.climate
+	var env := climate._env
+	Settings.graphics = Settings.Graphics.HIGH
+	Settings.changed.emit()
+	# Sun, sky, tone
+	climate.set_weather(Climate.Weather.CLEAR, true)
+	climate.set_hours(12.0)
+	var sun := climate._light.light_color
+	var sky := env.ambient_light_color
+	check(sun.r > sun.b + 0.1 and sky.b > sky.r + 0.1, "warm sun %s, cool sky %s" % [sun, sky])
+	check(env.tonemap_mode == Environment.TONE_MAPPER_AGX and env.ssao_enabled and env.ssil_enabled and not env.sdfgi_enabled, "AgX, SSAO and SSIL are on, SDFGI waits for its switch")
+	Settings.bounced_light = true
+	Settings.changed.emit()
+	check(env.sdfgi_enabled and not climate.mirror_environment.sdfgi_enabled, "SDFGI can be switched on, mirrors go without")
+	Settings.bounced_light = false
+	Settings.graphics = Settings.Graphics.MEDIUM
+	Settings.changed.emit()
+	check(not env.ssil_enabled and not climate._mist.visible, "medium graphics leave out SSIL and drifting mist")
+	Settings.graphics = Settings.Graphics.HIGH
+	Settings.changed.emit()
+	var noon := climate.mist
+	climate.set_hours(6.5)
+	check(noon < 0.05 and climate.mist > 0.8, "mist in the morning (%.2f), none at noon (%.2f)" % [climate.mist, noon])
+	# Lawn
+	var path := Vector3(-103, 0, -92)
+	check(GroundMask.at(path) > 0.99 and GroundMask.at(path + Vector3(0, 0, 6)) < 0.01, "the mask knows path and lawn")
+	var bench := StreetLife.POND.get_center() + Vector2(StreetLife.POND.size.x * 0.5 + 12.0, 0)
+	check(GroundMask.at(Vector3(bench.x, 0, bench.y)) < 0.99, "the bank of the pond is lawn")
+	var tuft := Greenery.tuft_mesh(null).surface_get_arrays(0)
+	var bends := true
+	for i in tuft[Mesh.ARRAY_VERTEX].size():
+		bends = bends and ((tuft[Mesh.ARRAY_COLOR][i] as Color).a > 0.9) == ((tuft[Mesh.ARRAY_VERTEX][i] as Vector3).y > 0.1)
+	check(bends, "blades are fixed at the root and bend at the tip")
+	var leaves := Greenery.leafy_tree(1.0).surface_get_arrays(0)
+	var outward := 0
+	for i in leaves[Mesh.ARRAY_VERTEX].size():
+		outward += int((leaves[Mesh.ARRAY_NORMAL][i] as Vector3).dot((leaves[Mesh.ARRAY_VERTEX][i] as Vector3) - Vector3(0, 3.1, 0)) > 0.0)
+	check(outward > leaves[Mesh.ARRAY_VERTEX].size() * 0.9, "%d%% of the leaves face away from the middle of the tree" % (outward * 100 / leaves[Mesh.ARRAY_VERTEX].size()))
+	var meadow := main.world.get_node("Meadow") as Meadow
+	var counts := []
+	for level in 3:
+		Settings.graphics = level
+		Settings.changed.emit()
+		counts.append(meadow._grass.multimesh.visible_instance_count + meadow._flowers.multimesh.visible_instance_count)
+	check(counts[0] == 0 and counts[1] > 5000 and counts[2] > 20000 and meadow._grass.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "plants around the camera per level %s, without shadows of their own" % [counts])
+	# Lights
+	climate.set_hours(23.0)
+	var lights := main.world.lights
+	check(lights.places.size() > 100, "%d lanterns and shop windows share %d lights" % [lights.places.size(), LocalLights.POOL])
+	lights.set_process(false)
+	lights.assign(Vector3(-120, 1.7, -44))
+	var held := lights._holds.filter(func(place: int) -> bool: return place >= 0)
+	var nearest := range(lights.places.size()).reduce(func(best: int, i: int) -> int: return i if lights.places[i].origin.distance_to(Vector3(-120, 1.7, -44)) < lights.places[best].origin.distance_to(Vector3(-120, 1.7, -44)) else best, 0) as int
+	check(nearest in held and held.size() <= LocalLights.POOL, "the nearest lantern has one")
+	var before := lights._holds.duplicate()
+	lights.assign(Vector3(-119, 1.7, -44))
+	check(lights._holds == before, "lights stay where they are after one step")
+	lights.set_process(true)
+	Settings.third_person = true
+	player.place(main.world.garage.player_spot(), car.global_position)
+	await seconds(0.3)
+	check(lights.fill.visible and lights.fill.light_cull_mask == LocalLights.FIGURE_LAYER, "a fill light follows the character")
+	Settings.third_person = false
+	await seconds(0.2)
+	check(not lights.fill.visible, "and is off in first person")
+	# Camera
+	var lens := main.get_node("Lens") as Lens
+	Settings.field_of_view = 85.0
+	Settings.changed.emit()
+	check(is_equal_approx(player.camera.fov, 85.0) and lens._film.visible, "field of view follows the setting, the film look is on")
+	Settings.field_of_view = 75.0
+	Settings.film_look = false
+	Settings.changed.emit()
+	check(not lens._film.visible, "vignette and grain can be switched off")
+	Settings.film_look = true
+	player.place(car.global_position + car.global_basis * Vector3(-1.5, 0.05, -1.2), car.global_position + car.global_basis * Vector3(-0.8, 0.75, -1.3))
+	await seconds(1.5)
+	var close := lens.focus
+	player.view.pitch = 1.2
+	await seconds(1.5)
+	check(close > 0.5 and lens.focus < 0.1, "the background blurs at close work (%.2f) and not otherwise (%.2f)" % [close, lens.focus])
+	Settings.frame_limit = 60.0
+	Settings.commit()
+	check(Engine.max_fps == 60, "frames can be limited")
+	Settings.frame_limit = 250.0
+	Settings.commit()
+	check(Engine.max_fps == 0, "or not")
+	main.pause_menu.set_paused(true)
+	main.pause_menu.show_view()
+	check(main.pause_menu.view.visible and not main.pause_menu.visible, "the menu leads to the view settings")
+	main.pause_menu.view.close()
+	check(main.pause_menu.visible, "and back")
+	main.pause_menu.set_paused(false)
+
 
 func suite_persist_world() -> void:
 	SaveGame.path = "user://test_save_%d.json" % OS.get_process_id()

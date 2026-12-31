@@ -397,6 +397,9 @@ func _shop_front(area: Rect2, out: Vector2, district: District) -> void:
 		_now.trims.trim = CityMesh.Trim.BOARDS
 		_now.trims.box(_v3(middle + out * 0.06, (TOP + GROUND) * 0.5), Vector3(step * count, GROUND - TOP, 0.24), paint * 0.75, turn)
 		if not closed and count > 0:
+			world.lights.add_window(_v3(middle + out * 1.5, 2.3))
+			var door := left + right * step * (i + count / 2 + 0.5) + out
+			world.trodden.append(Vector3(door.x, door.y, 2.4))
 			_shop_sign(middle + out * 0.2, out, step * count, paint)
 			if _rng.randf() < 0.5:
 				var cloth := AWNINGS[_rng.randi() % AWNINGS.size()]

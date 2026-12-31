@@ -29,6 +29,8 @@ var stations: Array[FuelStation] = []
 var house_models: HouseModels
 var standing: Array[Vector3] = []  ## things on the pavements: x, radius, z
 var city := City.new()
+var lights := LocalLights.new()
+var trodden: Array[Vector3] = []  ## worn places in the lawn: x, z, radius
 var _rng := RandomNumberGenerator.new()
 var _concrete: ShaderMaterial
 var _ground := Surfaces.ground()
@@ -61,6 +63,9 @@ func _ready() -> void:
 	add_child(garage)
 	_build_proving_ground()
 	_build_businesses()
+	lights.name = "LocalLights"
+	lights.world = self
+	add_child(lights)
 	city.name = "City"
 	city.world = self
 	city.plan()
@@ -97,6 +102,13 @@ func _ready() -> void:
 	greenery.surfaces = surfaces
 	add_child(greenery)
 	Imposters.build(self)
+	for thing in standing:
+		trodden.append(Vector3(thing.x, thing.z, 1.6))
+	GroundMask.build(surfaces, trodden)
+	var meadow := Meadow.new()
+	meadow.name = "Meadow"
+	meadow.world = self
+	add_child(meadow)
 	var mirror := PlanarMirror.new()
 	mirror.name = "PlanarMirror"
 	mirror.world = self

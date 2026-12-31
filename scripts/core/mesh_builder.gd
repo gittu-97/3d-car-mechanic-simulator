@@ -181,12 +181,12 @@ static func _round_step(i: int, steps: int, h: float, r: float) -> float:
 
 
 ## Flat picture that stands on `root`, lit as if it faced `normal`: leaves, grass.
-func card(root: Vector3, up: Vector3, side: Vector3, normal: Vector3) -> MeshBuilder:
+func card(root: Vector3, up: Vector3, side: Vector3, normal: Vector3, tip := Color(-1, 0, 0)) -> MeshBuilder:
 	var base := _verts.size()
 	for corner: Vector2 in [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]:
 		_verts.append(root + side * (corner.x - 0.5) + up * (1.0 - corner.y) - offset)
 		_normals.append(normal)
-		_colors.append(tint)
+		_colors.append(tip if tip.r >= 0.0 and corner.y == 0.0 else tint)
 		_uvs.append(corner)
 	_indices.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
 	return self

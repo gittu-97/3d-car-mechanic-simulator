@@ -100,3 +100,10 @@ func is_open_grass(center: Vector2, radius: int) -> bool:
 			if kind_at(Vector3(center.x + x, 0, center.y + z)) != Kind.GRASS:
 				return false
 	return true
+
+
+## White where the ground is not grass.
+func hard_ground() -> Image:
+	var image := Image.create_from_data(_size, _size, false, Image.FORMAT_L8, _cells)
+	image.adjust_bcs(255.0, 1.0, 1.0)
+	return image

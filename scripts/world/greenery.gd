@@ -18,7 +18,7 @@ var _extra: Array[Node3D] = []
 
 func _ready() -> void:
 	_rng.seed = 88
-	var grass := _tuft_mesh()
+	var grass := tuft_mesh(Meadow.material(0.0))
 	var conifer := conifer_mesh()
 	var more := RandomNumberGenerator.new()  # its own numbers, so that every tree stays where it was
 	more.seed = 21
@@ -136,13 +136,13 @@ func _chunk(shape: ArrayMesh, places: Array[Transform3D], corner: Vector2, view:
 	return node
 
 
-func _tuft_mesh() -> ArrayMesh:
+static func tuft_mesh(mat: Material) -> ArrayMesh:
 	var b := MeshBuilder.new()
 	for i in 3:
 		var side := Vector3.RIGHT.rotated(Vector3.UP, i * PI / 3.0 + 0.3)
 		var lean := side.cross(Vector3.UP) * (0.05 if i % 2 else -0.05)
-		b.card(side.cross(Vector3.UP) * 0.05 * (i - 1), Vector3(0, 0.22, 0) + lean, side * 0.42, Vector3.UP)
-	return b.mesh(Surfaces.foliage(&"blades", Color(1.2, 1.12, 0.9), 0.1, GRASS_RANGE), true)
+		b.tinted(Color(1, 1, 1, 0)).card(side.cross(Vector3.UP) * 0.05 * (i - 1), Vector3(0, 0.22, 0) + lean, side * 0.42, Vector3.UP, Color.WHITE)
+	return b.mesh(mat, true)
 
 
 static func _scattered(i: int, count: int) -> Vector3:
@@ -150,8 +150,8 @@ static func _scattered(i: int, count: int) -> Vector3:
 	return Vector3(cos(i * 2.39996) * sqrt(1.0 - y * y), y, sin(i * 2.39996) * sqrt(1.0 - y * y))
 
 
-## Leafy twigs over and inside a rounded crown; the inner and lower ones lie in the shade.
-static func _crown(b: MeshBuilder, center: Vector3, radius: Vector3, count: int, size: float, rng: RandomNumberGenerator) -> void:
+## Leafy twigs over and inside a rounded crown; `heart` is the middle of all crowns of a tree. The inner and lower ones lie in the shade.
+static func _crown(b: MeshBuilder, center: Vector3, radius: Vector3, count: int, size: float, rng: RandomNumberGenerator, heart := Vector3.INF) -> void:
 	for i in count:
 		var n := _scattered(i, count)
 		var deep := 0.95 if i % 3 else 0.55
@@ -159,8 +159,10 @@ static func _crown(b: MeshBuilder, center: Vector3, radius: Vector3, count: int,
 		var up := (n + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.0, 0.7), rng.randf_range(-0.6, 0.6))).normalized()
 		var side := up.cross(Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1))).normalized()
 		var big := size * rng.randf_range(0.8, 1.25)
+		# Away from the middle of the whole tree, so that the bunches are lit as one round canopy
+		var out := n if heart == Vector3.INF else (n * 0.4 + (root - heart).normalized()).normalized()
 		var shade := (0.5 + 0.5 * deep) * lerpf(0.55, 1.12, n.y * 0.5 + 0.5)
-		b.tinted(Color(shade, shade, shade)).card(root, up * big, side * big, (n + Vector3(0, 0.35, 0)).normalized())
+		b.tinted(Color(shade, shade, shade)).card(root, up * big, side * big, (out + Vector3(0, 0.25, 0)).normalized())
 
 
 ## Broadleaf tree: leaves and bark. `detail` 1 for the park, lower for the many in the streets.
@@ -177,7 +179,7 @@ static func leafy_tree(detail: float) -> ArrayMesh:
 		if detail >= 1.0 and middle.x != 0.0:
 			var fork := Vector3(0, 1.75 + 0.35 * absf(middle.x), 0)
 			trunk.tube(PackedVector3Array([fork, fork.lerp(middle, 0.5) + Vector3(0, -0.12, 0), middle]), 0.055, 6)
-		_crown(leaves, middle, blob[1], int(blob[2] * detail), 0.95 / pow(detail, 0.42), rng)
+		_crown(leaves, middle, blob[1], int(blob[2] * detail), 0.95 / pow(detail, 0.42), rng, Vector3(0, 3.1, 0))
 	var mesh := leaves.mesh(Surfaces.foliage(&"leaves", Color(1.0, 1.0, 0.9), 0.02), true)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, trunk.mesh(null).surface_get_arrays(0), [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	mesh.surface_set_material(1, Surfaces.make(&"bark", Color.WHITE, false))

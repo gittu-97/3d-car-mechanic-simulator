@@ -13,6 +13,7 @@ var _tow: Button
 var _auto_clutch: CheckButton
 var controls := ControlsScreen.new()
 var credits := CreditsScreen.new()
+var view := ViewScreen.new()
 
 
 func _ready() -> void:
@@ -47,7 +48,7 @@ func _ready() -> void:
 	var pair := HBoxContainer.new()
 	pair.add_theme_constant_override("separation", 12)
 	box.add_child(pair)
-	for entry: Array in [["Controls", show_controls], ["Credits", show_credits]]:
+	for entry: Array in [["Controls", show_controls], ["View", show_view], ["Credits", show_credits]]:
 		_button(pair, entry[0], entry[1]).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(HSeparator.new())
 	_toggle(box, "Manual transmission", Settings.manual_transmission, func(on: bool) -> void:
@@ -81,9 +82,6 @@ func _ready() -> void:
 	_toggle(box, "Live mirrors", Settings.live_mirrors, func(on: bool) -> void:
 		Settings.live_mirrors = on
 		Settings.commit())
-	_toggle(box, "Motion blur (high graphics)", Settings.motion_blur, func(on: bool) -> void:
-		Settings.motion_blur = on
-		Settings.commit())
 	_choice(box, "Graphics", ["Low", "Medium", "High"], Settings.graphics, func(index: int) -> void:
 		Settings.graphics = index
 		Settings.commit())
@@ -102,6 +100,8 @@ func _ready() -> void:
 	controls.closed.connect(show)
 	add_child(credits)
 	credits.closed.connect(show)
+	add_child(view)
+	view.closed.connect(show)
 	GameInput.pad_lost.connect(func() -> void:
 		if not get_tree().paused:
 			set_paused(true))
@@ -177,6 +177,11 @@ func show_controls() -> void:
 func show_credits() -> void:
 	hide()
 	credits.open()
+
+
+func show_view() -> void:
+	hide()
+	view.open()
 
 
 func set_paused(value: bool) -> void:

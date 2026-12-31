@@ -46,6 +46,8 @@ var _flash := 0.0
 var _next_bolt := 8.0
 var _thunder_in := -1.0
 var _light: DirectionalLight3D
+var mist := 0.0  ## 0..1, low mist over lawns and water
+var _mist := FogVolume.new()
 var _env: Environment
 var _sky: ShaderMaterial
 var _drops: GPUParticles3D
@@ -83,10 +85,13 @@ func _build_sky() -> void:
 	# Mostly neutral fill light: pure sky light turns every shadow blue.
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_sky_contribution = 0.3
-	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	_env.tonemap_white = 6.0
+	_env.tonemap_mode = Environment.TONE_MAPPER_AGX  # bright things fade to white softly instead of being cut off
+	_env.tonemap_agx_white = 9.0
+	_env.tonemap_agx_contrast = 1.32
 	_env.glow_enabled = true
 	_env.glow_intensity = 0.35
+	_env.ssil_radius = 4.0
+	_env.ssil_intensity = 0.8
 	_env.ssao_radius = 1.1
 	_env.ssao_intensity = 2.2
 	_env.ssao_power = 1.5
@@ -97,6 +102,12 @@ func _build_sky() -> void:
 	mirror_environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	mirror_environment.glow_enabled = false
 	mirror_environment.ssao_enabled = false
+	_env.glow_map = _lens_dust()
+	_env.glow_map_strength = 0.45
+	_env.sdfgi_use_occlusion = true
+	_env.sdfgi_min_cell_size = 0.25
+	_env.sdfgi_energy = 1.9  # as bright in the shade as the plain sky light it replaces
+	_env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
 	_env.volumetric_fog_length = 90.0
 	_env.volumetric_fog_anisotropy = 0.55
 	_env.volumetric_fog_ambient_inject = 0.6
@@ -105,6 +116,14 @@ func _build_sky() -> void:
 	_env.adjustment_enabled = true
 	_env.adjustment_color_correction = ColorGrade.film()
 	ground_environment = mirror_environment.duplicate()
+	var vapour := ShaderMaterial.new()
+	vapour.shader = load("res://assets/shaders/mist.gdshader")
+	vapour.set_shader_parameter(&"noise", Surfaces.noise())
+	_mist.name = "Mist"
+	_mist.material = vapour
+	_mist.size = Vector3(130, 5, 130)
+	_mist.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_mist)
 	var holder := WorldEnvironment.new()
 	holder.environment = _env
 	var effects := Compositor.new()
@@ -122,11 +141,35 @@ func _build_sky() -> void:
 	add_child(_light)
 
 
+func is_indoors() -> bool:
+	return _indoors
+
+
+## Specks and smears on the glass, seen only where something bright glows.
+static func _lens_dust() -> ImageTexture:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var image := Image.create_empty(256, 144, false, Image.FORMAT_L8)
+	image.fill(Color(0.35, 0.35, 0.35))
+	for i in 150:
+		var middle := Vector2(rng.randf() * 256.0, rng.randf() * 144.0)
+		var radius := 1.0 + 9.0 * pow(rng.randf(), 3.0)
+		var bright := rng.randf_range(0.1, 0.45)
+		for y in range(maxi(int(middle.y - radius), 0), mini(int(middle.y + radius) + 1, 144)):
+			for x in range(maxi(int(middle.x - radius), 0), mini(int(middle.x + radius) + 1, 256)):
+				var spot := image.get_pixel(x, y).r + bright * smoothstep(radius, radius * 0.6, middle.distance_to(Vector2(x, y)))
+				image.set_pixel(x, y, Color(spot, spot, spot))
+	return ImageTexture.create_from_image(image)
+
+
 func _apply_graphics() -> void:
 	var drops: int = [900, 1700, 2600][Settings.graphics]
 	if _drops.amount != drops:  # setting it starts the rain anew
 		_drops.amount = drops
 	_env.ssao_enabled = Settings.graphics == Settings.Graphics.HIGH  # soft shade in corners and under things
+	_env.ssil_enabled = Settings.graphics == Settings.Graphics.HIGH  # light thrown back by what is next to it
+	_env.sdfgi_enabled = Settings.bounced_light and Settings.graphics == Settings.Graphics.HIGH
+	_mist.visible = Settings.graphics == Settings.Graphics.HIGH
 	_light.directional_shadow_max_distance = 24.0 if _indoors else ([60.0, 90.0, 110.0][Settings.graphics] as float)
 	_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if _indoors else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_light.light_angular_distance = 0.5 if Settings.graphics == Settings.Graphics.HIGH and not _indoors else 0.0
@@ -379,8 +422,8 @@ func _refresh() -> void:
 	var by_day := sun.y > -0.06
 	var source := sun if by_day else -sun
 	_light.basis = Basis.looking_at(-source, Vector3.UP if absf(source.y) < 0.99 else Vector3.RIGHT)
-	_light.light_color = Color(1.0, 0.95, 0.86).lerp(Color(1.0, 0.55, 0.28), dusk) if by_day else Color(0.6, 0.72, 1.0)
-	_light.light_energy = 1.7 * smoothstep(-0.03, 0.22, sun.y) * lerpf(1.0, 0.12, gloom) if by_day \
+	_light.light_color = Color(1.0, 0.92, 0.79).lerp(Color(1.0, 0.55, 0.28), dusk) if by_day else Color(0.6, 0.72, 1.0)
+	_light.light_energy = 2.1 * smoothstep(-0.03, 0.24, sun.y) * lerpf(1.0, 0.12, gloom) if by_day \
 			else 0.24 * moonlit * lerpf(1.0, 0.15, gloom)
 
 	var top := Color(0.02, 0.03, 0.075).lerp(Color(0.2, 0.4, 0.72), daylight)
@@ -403,7 +446,9 @@ func _refresh() -> void:
 	_sky.set_shader_parameter("drift", fposmod((day * 24.0 + hours) * 0.02, 1.0))
 	_sky.set_shader_parameter("haze", fog * 0.9)
 
-	_env.ambient_light_color = Color(0.62, 0.6, 0.68).lerp(Color(0.86, 0.86, 0.84), daylight)
+	_env.ambient_light_color = Color(0.62, 0.6, 0.68).lerp(Color(0.78, 0.86, 1.0), daylight).lerp(Color(0.8, 0.82, 0.84), gloom * daylight)
+	if _indoors:  # lamps, not the sky
+		_env.ambient_light_color = Color(0.86, 0.85, 0.82)
 	_env.ambient_light_energy = lerpf(0.6, 0.82, daylight) * lerpf(1.0, 0.92, gloom)
 	_env.fog_light_color = horizon
 	_env.fog_density = 0.0009 + 0.0035 * rain + 0.024 * fog * fog
@@ -412,6 +457,12 @@ func _refresh() -> void:
 		mirror_environment.set(property, _env.get(property))
 		ground_environment.set(property, _env.get(property))
 	ground_environment.ambient_light_energy *= 1.0 + _light.light_energy * 0.45
+	var morning := smoothstep(4.0, 5.5, hours) * smoothstep(9.0, 7.2, hours)
+	var evening := 0.45 * smoothstep(20.0, 22.5, hours) + 0.45 * smoothstep(4.0, 2.0, hours)
+	mist = clampf(maxf(morning, evening) * (1.0 - 0.6 * gloom) + 0.35 * SurfaceMap.wetness * (1.0 - rain) + 0.5 * fog, 0.0, 1.0)
+	(_mist.material as ShaderMaterial).set_shader_parameter(&"amount", 0.16 * mist)
+	_env.fog_height = 2.0  # without volumetric fog only a hint of it
+	_env.fog_height_density = 0.0 if _env.volumetric_fog_enabled else 0.03 * mist
 	_grade(daylight, dusk, gloom)
 	var tint := horizon.lerp(Color.WHITE, 0.25 * daylight)
 	_drop_material.albedo_color = Color(tint, 0.34)
@@ -433,7 +484,7 @@ func _grade(daylight: float, dusk: float, gloom: float) -> void:
 	_env.volumetric_fog_density = lerpf(0.013, 0.0022, daylight) + 0.004 * dusk + 0.004 * rain + 0.003 * fog
 	_env.volumetric_fog_albedo = Color(0.86, 0.88, 0.92)
 	_light.light_volumetric_fog_energy = 1.0 + 1.2 * dusk
-	_env.adjustment_saturation = 1.04 + 0.1 * dusk - 0.14 * gloom - 0.06 * fog
+	_env.adjustment_saturation = 1.2 + 0.1 * dusk - 0.14 * gloom - 0.06 * fog
 	_env.adjustment_contrast = 1.0  # more would swallow the dark road and the cabin; the curve of ColorGrade does it softly
 
 
@@ -443,6 +494,8 @@ func _process(dt: float) -> void:
 		_env.background_energy_multiplier = 1.0 + 2.5 * _flash * _flash
 	var camera := get_viewport().get_camera_3d()
 	_drops.emitting = rain > 0.02 and camera != null
+	if camera:
+		_mist.global_position = Vector3(snappedf(camera.global_position.x, 4.0), 2.4, snappedf(camera.global_position.z, 4.0))
 	if camera and in_closed_room.is_valid() and Engine.get_process_frames() % 15 == 0:
 		var inside: bool = in_closed_room.call(camera.global_position)
 		if inside != _indoors:

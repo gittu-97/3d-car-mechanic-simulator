@@ -37,6 +37,10 @@ common/physics_interpolation=true
 
 [shader_globals]
 
+ground_mask={
+"type": "sampler2D",
+"value": ""
+}
 wetness={
 "type": "float",
 "value": 0.0

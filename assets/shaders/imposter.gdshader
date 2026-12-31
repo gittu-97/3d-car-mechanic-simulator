@@ -1,6 +1,6 @@
 shader_type spatial;
 // Pictures of whole trees for the distance, all in one mesh. The atlas holds eight views of each kind side by
-// side (tools/build_imposters.gd). INSTANCE_CUSTOM = middle of the group the real tree belongs to, and
+// side (tests/bake/bake.gd). INSTANCE_CUSTOM = middle of the group the real tree belongs to, and
 // its kind plus turn: the picture takes over exactly where that group disappears.
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 
