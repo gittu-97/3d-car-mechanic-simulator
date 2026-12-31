@@ -73,6 +73,14 @@ func set_signals(at: Vector2, signals: TrafficSignals) -> void:
 			junction.signals = signals
 
 
+## Drivers take this place no faster than `speed`.
+func slow_near(at: Vector2, reach: float, speed: float) -> void:
+	for lane in lanes:
+		for i in lane.points.size():
+			if lane.points[i].distance_to(at) < reach:
+				lane.limits[i] = minf(lane.limits[i], speed)
+
+
 func _junction(at: Vector2) -> Junction:
 	for junction in junctions:
 		if junction.at.is_equal_approx(at):

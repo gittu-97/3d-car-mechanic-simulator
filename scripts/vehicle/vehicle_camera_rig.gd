@@ -17,6 +17,9 @@ var _idle := 0.0
 var _by_stick := false  ## the last look around was made with the gamepad
 var _ease_from := Transform3D.IDENTITY
 var _ease := 1.0
+var _shake := 0.0  ## strength of the last knock from the road
+var _shake_side := 0.0
+var _shake_time := 1.0
 @onready var _vehicle: Vehicle = get_parent()
 
 
@@ -30,6 +33,7 @@ func _ready() -> void:
 	add_child(camera)
 	set_process(false)
 	_vehicle.driver_changed.connect(_on_driver_changed)
+	_vehicle.jolted.connect(_on_jolt)
 
 
 func _on_driver_changed(driver: Node) -> void:
@@ -39,6 +43,21 @@ func _on_driver_changed(driver: Node) -> void:
 		_chase_yaw = _vehicle.global_rotation.y
 		_place(0.0)
 		camera.make_current()
+
+
+func _on_jolt(strength: float, wheel: VehicleWheel) -> void:
+	_shake = maxf(strength, _shake * exp(-9.0 * _shake_time))
+	_shake_side = wheel.side
+	_shake_time = 0.0
+
+
+## A short tremble after a knock, on top of the movement of the car itself.
+func _tremble(dt: float) -> void:
+	_shake_time += dt
+	if _shake_time > 0.6 or _shake <= 0.0:
+		return
+	var swing := _shake * exp(-9.0 * _shake_time) * sin(_shake_time * 44.0)
+	camera.global_transform *= Transform3D(Basis.from_euler(Vector3(swing * 0.011, 0, swing * 0.007 * _shake_side)), Vector3(0, swing * 0.014, 0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -75,6 +94,7 @@ func _look_by_stick(dt: float) -> void:
 func _process(dt: float) -> void:
 	_look_by_stick(dt)
 	_place(dt)
+	_tremble(dt)
 	if _ease < 1.0:
 		_ease = minf(1.0, _ease + dt / 0.5)
 		camera.global_transform = _ease_from.interpolate_with(camera.global_transform, smoothstep(0.0, 1.0, _ease))

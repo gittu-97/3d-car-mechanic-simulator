@@ -129,7 +129,6 @@ var water_material: ShaderMaterial
 var heights: Array[float] = []  ## of the buildings in `footprints`
 var kinds: Dictionary[int, int] = {}  ## Wall -> number of buildings
 var shops := 0
-var vents: Array[Vector3] = []  ## on roofs, where steam comes out
 var build_ms := 0
 var screens := 0  ## at the big crossing
 var lintels: Array[Vector4] = []  ## printed width and height of each shop name, and of the board behind it
@@ -431,8 +430,7 @@ func _on_the_roof(area: Rect2, height: float, floors: int) -> void:
 	_now.near.trim = CityMesh.Trim.STEEL
 	_now.trims.box(_v3(hut, height + 1.35), Vector3(2.6, 2.7, 3.0), Color(0.36, 0.3, 0.26))
 	_takes(hut, height, Vector3(2.6, 2.7, 3.0))
-	if vents.size() < 14 and footprints.size() % 5 == 0:
-		vents.append(_v3(hut, height + 2.9))
+	if footprints.size() % 5 == 0:  # a vent
 		_now.near.box(_v3(hut, height + 2.85), Vector3(0.7, 0.5, 0.7), Color(0.4, 0.41, 0.42))
 	if floors >= 5 and _rng.randf() < 0.6:
 		var tank: Vector2 = spot.call(1.7)

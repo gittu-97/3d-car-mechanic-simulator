@@ -86,6 +86,10 @@ func _ready() -> void:
 		await _city_shots()
 		get_tree().quit()
 		return
+	if "--hazards" in OS.get_cmdline_user_args():
+		await _hazard_shots()
+		get_tree().quit()
+		return
 	if "--town" in OS.get_cmdline_user_args():
 		await _town_shots()
 		get_tree().quit()
@@ -503,6 +507,65 @@ func _city_shots() -> void:
 			car.set_physics_process(false)
 			await _shot("e01_cab")
 			break
+
+
+## Speed bumps, potholes, grates and their steam from near and far.
+func _hazard_shots() -> void:
+	var hazards := main.world.hazards
+	var climate := main.world.climate
+	main.hud.visible = false
+	climate.automatic = false
+	climate.clock_running = false
+	climate.set_weather(Climate.Weather.CLEAR, true)
+	climate.set_hours(10.0)
+	var at := func(p: Vector2, along: Vector2, back: float, side: float, high: float) -> Vector3:
+		var q := p - along * back + Vector2(-along.y, along.x) * side
+		return Vector3(q.x, high, q.y)
+	var bump := hazards.relief.bumps[1]
+	var bump_at := Vector3(bump.at.x, 0, bump.at.y)
+	main.player.place(at.call(bump.at, bump.along, -14.0, 6.0, 0.3), bump_at)
+	await _look("bump_driver", at.call(bump.at, bump.along, 9.0, 1.9, 1.3), bump_at + Vector3(0, 0.3, 0))
+	await _look("bump_near", at.call(bump.at, bump.along, 1.9, 2.6, 0.9), at.call(bump.at, bump.along, 0.0, 1.2, 0.0))
+	var holes := hazards.relief.holes.duplicate()
+	holes.sort_custom(func(a: RoadRelief.Hole, b: RoadRelief.Hole) -> bool: return a.half.x * a.depth > b.half.x * b.depth)
+	var dry: RoadRelief.Hole = holes.filter(func(one: RoadRelief.Hole) -> bool: return one.water == 0.0)[0]
+	var wet: RoadRelief.Hole = holes.filter(func(one: RoadRelief.Hole) -> bool: return one.water > 0.5)[0]
+	for data: Array in [["dry", dry], ["wet", wet]]:
+		var p: Vector2 = data[1].at
+		main.player.place(Vector3(p.x + 9.0, 0.3, p.y + 9.0), Vector3(p.x, 0, p.y))
+		await _look("hole_%s_top" % data[0], Vector3(p.x + 0.3, 1.7, p.y + 0.9), Vector3(p.x, 0, p.y))
+		await _look("hole_%s_low" % data[0], Vector3(p.x + 1.7, 0.75, p.y + 1.3), Vector3(p.x, 0, p.y))
+		await _look("hole_%s_far" % data[0], Vector3(p.x + 6.0, 1.4, p.y + 5.0), Vector3(p.x, 0, p.y))
+	for kind in 3:
+		var some: Array = hazards.grates.filter(func(one: RoadHazards.Grate) -> bool: return one.kind == kind and one.steaming)
+		if some.is_empty():
+			continue
+		var grate: RoadHazards.Grate = some[0]
+		var name_of: String = RoadHazards.Kind.keys()[kind].to_lower()
+		var spot := Vector3(grate.at.x, 0, grate.at.y)
+		main.player.place(spot + Vector3(9, 0.3, 9), spot)
+		_camera.global_position = spot + Vector3(4.2, 1.6, 3.4)
+		_camera.look_at(spot + Vector3(0, 0.9, 0))
+		await _pause(4.0)
+		await _look("steam_" + name_of, spot + Vector3(4.2, 1.6, 3.4), spot + Vector3(0, 0.9, 0))
+		var bare: RoadHazards.Grate = hazards.grates.filter(func(one: RoadHazards.Grate) -> bool: return one.kind == kind and not one.steaming)[0]
+		spot = Vector3(bare.at.x, 0, bare.at.y)
+		main.player.place(spot + Vector3(9, 0.3, 9), spot)
+		await _look("grate_" + name_of, spot + Vector3(0.35, 1.15, 0.75), spot)
+	climate.set_weather(Climate.Weather.RAIN, true)
+	SurfaceMap.wetness = 0.8
+	var pool := wet.at
+	main.player.place(Vector3(pool.x + 9.0, 0.3, pool.y + 9.0), Vector3(pool.x, 0, pool.y))
+	await _look("hole_rain", Vector3(pool.x + 2.2, 1.3, pool.y + 1.8), Vector3(pool.x, 0, pool.y))
+	climate.set_weather(Climate.Weather.CLEAR, true)
+	SurfaceMap.wetness = 0.0
+	climate.set_hours(18.0)
+	var evening := hazards.plumes[0].global_position
+	main.player.place(evening + Vector3(9, 0.3, 9), evening)
+	_camera.global_position = evening + Vector3(6, 1.6, 2)
+	_camera.look_at(evening + Vector3(0, 1.0, 0))
+	await _pause(4.0)
+	await _look("steam_evening", evening + Vector3(6, 1.6, 2), evening + Vector3(0, 1.0, 0))
 
 
 func _town_shots() -> void:

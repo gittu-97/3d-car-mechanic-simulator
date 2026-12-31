@@ -30,6 +30,7 @@ var house_models: HouseModels
 var standing: Array[Vector3] = []  ## things on the pavements: x, radius, z
 var city := City.new()
 var lights := LocalLights.new()
+var hazards := RoadHazards.new()
 var trodden: Array[Vector3] = []  ## worn places in the lawn: x, z, radius
 var _rng := RandomNumberGenerator.new()
 var _concrete: ShaderMaterial
@@ -90,6 +91,10 @@ func _ready() -> void:
 		add_child(lights)
 		signals.append(lights)
 		network.set_signals(at, lights)
+	hazards.name = "RoadHazards"
+	hazards.network = network
+	surfaces.relief = hazards.relief
+	add_child(hazards)
 	var streets := StreetFurniture.new()
 	streets.name = "Streets"
 	streets.world = self

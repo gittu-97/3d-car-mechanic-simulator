@@ -9,7 +9,7 @@ a reviewed screenshot.
 
 - Play: double-click `play.cmd`, or `godot --path C:\CarDesigner`
 - Edit: `godot --path C:\CarDesigner --editor`
-- Test: `powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1` (100 suites, eight at a time; 7 to 27 minutes, depending on how fast the laptop runs).
+- Test: `powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1` (105 suites, eight at a time; 7 to 27 minutes, depending on how fast the laptop runs).
   A single suite: `-Suites career`; in third person: `-Suites wheels+third`; with another car: `-Suites swap_bay@finch_900` (through `-Command "& ..."` for several)
 - Review renders: `godot --path . res://tests/screenshots.tscn -- --out=<existing folder>`, plus `--character`, `--cost` (frame time of the character), `--houses`, `--controls`, `--service`, `--economy`, `--career`, `--town`, `--city` or `--shells` for those views
 
@@ -124,7 +124,9 @@ scrolls. All of this except Start and Esc can be changed under Controls in the p
 | `scripts/world/street_plan.gd` | The list of streets. Roads, sidewalks, lights, lanes, crossings and footpaths are all worked out from it |
 | `scripts/world/city.gd`, `city_mesh.gd`, `assets/city/` | Buildings, towers, landmarks, screens, river, bridge and skyline, built at the start from lists of plots |
 | `assets/shaders/building.gdshader` | All walls in one material; rooms behind the windows; lights at night |
-| `scripts/world/street_life.gd` | Street trees, subway entrances, letter boxes, food carts, scaffolds, steam, park pond |
+| `scripts/world/street_life.gd` | Street trees, subway entrances, letter boxes, food carts, scaffolds, park pond |
+| `scripts/world/road_relief.gd` | Heights of speed bumps and potholes, for wheels and for the pictures of the holes |
+| `scripts/world/road_hazards.gd` | Places bumps, potholes, drains, grates and covers without overlaps, builds them, and lets steam out of some grates |
 | `tools/build_city.py`, `build_city.gd` | Draw the wall pictures and pack them; nothing is downloaded |
 | `scripts/world/house_models.gd`, `assets/houses/` | Houses of the suburb from model files: colours, collision, night windows |
 | `scripts/world/climate.gd`, `sky.gdshader` | Clock, sun and moon, weather, wet roads, street lamp switching |
@@ -454,7 +456,7 @@ stay where they were, so saved games keep working.
 - [x] 220 shops with names, awnings and shutters; rooms and shelves are seen behind the glass, and windows light up at night
 - [x] Ten moving screens at Broadway and 5th Avenue, all with invented brands; painted advertisements on bare walls
 - [x] Park with a wood, a pond, lamps and benches; river with quay and railing, suspension bridge, skyline on the other shore
-- [x] Street trees, six subway entrances, letter boxes, newspaper boxes, hot dog carts, scaffolds, steam from manholes
+- [x] Street trees, six subway entrances, letter boxes, newspaper boxes, hot dog carts, scaffolds, steam from grates
 - [x] Up to 18 cars instead of 14, every third a yellow cab with a lit sign
 - [x] Cars that were held up until their light turned red now wait instead of still driving across
 - [x] Every building is solid. A save made where a house stands today brings the player and car home instead
@@ -590,7 +592,7 @@ concern signs and light once more after the last change.
 | Sun and shade | Sunlight is white light minus what the air takes away: warm by day, orange when low; bluish light from the sky. AgX and SSAO as before |
 | Shadows | High: 4 blended pictures of 4096 / 2 pixels up to 190 m (the first reaches 9 m); medium 2 pictures up to 90 m. Smaller biases |
 | Plants | `plant.gdshaderinc`, shared by leaves, bark, grass and imposters: light through leaves, trunk sway, branches, fluttering tips. Every plant has its own rhythm, hue and gloss |
-| Smoke and steam | `smoke.gdshader`: soft against walls, a lit and a shaded side, glow against the sun, dissolves from its thin places. Used for manholes, vents on roofs (new), cars and dust. Curl noise moves the steam |
+| Smoke and steam | `smoke.gdshader`: soft against walls, a lit and a shaded side, glow against the sun, dissolves from its thin places. Used for road grates, cars and dust. Curl noise moves the steam |
 | Reflections | `street_probes.gd`: 10 reflection probes along Broadway and the avenue for paint and glass, redrawn one at a time when the light has changed by 0.4 hours (high only). Wet ground keeps the planar mirror. Water has the specular value of real water |
 
 Tried and left out:
@@ -642,6 +644,26 @@ mornings and rain on Broadway stay at 45 to 57 during a slow spell in both versi
 5.1 and 5.5 s before, 5.8 and 6.7 s now; loading the pictures takes 0.13 s of that, choosing the painted walls about 0.12 s.
 
 Pictures: `docs/graphics5_before_after.jpg` (left before, right after).
+
+## Speed bumps, potholes and grates: complete
+
+- [x] 11 speed bumps on the side streets, 24 m before crossings with lights and between the houses with gardens; none on Broadway or the highway
+- [x] 75 potholes, most on 14 St and 8 Av, where the wheels run; some hold rainwater, all fill up in the rain
+- [x] 112 storm drains at the kerbs, 50 grates and 54 manhole covers in the lanes. 22 of them steam; steam comes from nowhere else (the roof vents have none now)
+- [x] Springs are pressed in and rebound, wheels drop into holes, the wheel on that side pulls at the steering, the view trembles, it thumps or bangs, puddles splash
+- [x] Traffic slows to 20 km/h for bumps and rocks over both; people step over bumps
+
+How it fits together: `RoadRelief` holds every bump and hole and answers how high a round tire stands at a place (`tire()`: it bridges short holes and
+climbs an edge before it is on it). `VehicleWheel._follow_relief()` adds that to the hit of its ray, so the ground stays one flat collider. Bumps have
+real shapes too, on the layer "road", for feet only. The six hole shapes are small pictures: the shader `pothole.gdshader` marches through the same
+picture that the wheels read, so a wheel drops where the hole is seen. `RoadHazards.taken` is the list of rectangles already used on the roads.
+
+Bumps and potholes do no damage to the car. Grates are flush and are not felt. Feet do not sink into potholes. Suites: `hazards`, `hazards_drive` (all four cars).
+
+Measured on 31 December at 1920x1080 on high (RX 6600 XT), before and after in turn, two runs each, 7 views: 111 and 109 fps before, 109 and 107 now;
+the start takes half a second longer. Another program used the computer during part of the runs. Pictures: `docs/road_hazards.jpg`, made with `--hazards`.
+Together with the advertisements (merged on 31 December), 6 views, one run each: 73 fps without the road work, 81 with it, within the usual variation.
+In one full test run `swap_body@finch_900` crashed the engine once (segmentation fault, no message); 24 repeats passed, cause unknown.
 
 ## Pending
 

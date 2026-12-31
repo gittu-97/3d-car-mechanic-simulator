@@ -152,6 +152,8 @@ static func one_shot(key: StringName) -> AudioStreamWAV:
 		&"rustle": [0.16, 220.0, 40.0, 0.15, 0.35, 25.0, 0.7],
 		&"pour": [0.3, 310.0, 9.0, 0.12, 0.4, 5.0, 0.6],
 		&"thunder": [3.2, 38.0, 1.6, 0.35, 0.05, 1.3, 3.2],
+		&"thump": [0.28, 58.0, 18.0, 0.9, 0.12, 30.0, 1.6],  # suspension over a speed bump
+		&"bang": [0.3, 92.0, 30.0, 0.7, 0.4, 34.0, 1.1],  # wheel in a pothole
 		&"step": [0.13, 85.0, 40.0, 0.35, 0.25, 45.0, 0.9],
 	}
 	var r: Array = RECIPES[key]

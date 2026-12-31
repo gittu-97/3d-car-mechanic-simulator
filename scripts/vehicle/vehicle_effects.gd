@@ -7,6 +7,7 @@ var _smoke: CPUParticles3D
 var _dirt: CPUParticles3D
 var _tire_smoke: CPUParticles3D
 var _spray: CPUParticles3D
+var _splash := 0.0  ## s that a wheel still throws up the water of a pothole
 var _dirt_from := SurfaceMap.Kind.ASPHALT
 @onready var _vehicle: Vehicle = get_parent()
 
@@ -40,6 +41,10 @@ func _ready() -> void:
 		low.position = _dirt.position
 		low.emission_box_extents = _dirt.emission_box_extents
 	_vehicle.impact.connect(_on_impact)
+	_vehicle.jolted.connect(func(_strength: float, wheel: VehicleWheel) -> void:
+		var hole := wheel.on_thing as RoadRelief.Hole
+		if hole and hole.water + SurfaceMap.wetness > 0.3:
+			_splash = 0.18)
 	_steam.position = _vehicle.model.steam_point
 	_smoke.position = _vehicle.model.exhaust_point
 
@@ -108,7 +113,7 @@ func _update_tires() -> void:
 			slip = maxf(slip, wheel.slip_speed)
 			hard += 1
 	_tire_smoke.emitting = slip > 4.0 and SurfaceMap.wetness < 0.35
-	_spray.emitting = hard > 1 and SurfaceMap.wetness > 0.4 and _vehicle.linear_velocity.length() > 7.0
+	_spray.emitting = _splash > 0.0 or hard > 1 and SurfaceMap.wetness > 0.4 and _vehicle.linear_velocity.length() > 7.0
 
 
 func _on_impact(delta: float) -> void:
@@ -130,7 +135,8 @@ func is_smoking() -> bool:
 	return _smoke.emitting
 
 
-func _physics_process(_dt: float) -> void:
+func _physics_process(dt: float) -> void:
+	_splash -= dt
 	_update_dirt()
 	_update_tires()
 	var state := _vehicle.condition

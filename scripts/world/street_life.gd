@@ -1,11 +1,10 @@
 class_name StreetLife
 extends Node3D
 ## What stands on the pavements of the city: trees, subway entrances, letter boxes, newspaper boxes, food
-## carts, scaffolds and steam from the manholes. And in the park a pond with lamps and benches.
+## carts and scaffolds. And in the park a pond with lamps and benches.
 
 const VIEW := 110.0
 const OFFSET := 7.35  ## from the middle of the road: beside the path that people walk on
-const STEAM := [Vector2(30.5, -1.9), Vector2(-86, 2.1), Vector2(43, -52), Vector2(168, -36), Vector2(37.5, 62), Vector2(-172, 62)]
 const POND := Rect2(-176, -198, 58, 30)
 
 var world: World
@@ -18,7 +17,6 @@ var _glow := MeshBuilder.new()
 var _green := MeshBuilder.new()
 var _green_glow := MeshBuilder.glow(Color(0.15, 0.9, 0.4), 0.0)
 var _until := 0.0
-var _vapour := Surfaces.smoke(1.0, 0.7)
 
 
 func _ready() -> void:
@@ -36,10 +34,6 @@ func _ready() -> void:
 	_far.instance(WorkshopProps.painted(&"wood", 0.8), self, "Scaffolds")
 	_glow.instance(world.lamp_glow, self, "Globes")
 	_green.instance(_green_glow, self, "SubwayGlobes")
-	for at: Vector2 in STEAM:
-		_steam(Vector3(at.x, 0.05, at.y))
-	for at in world.city.vents:
-		_steam(at, 1.9)
 
 
 func _process(dt: float) -> void:
@@ -219,56 +213,6 @@ func _label(text: String, at: Vector3, facing: Basis, height: float, color: Colo
 	label.transform = Transform3D(facing, at)
 	label.visibility_range_end = 60.0
 	add_child(label)
-
-
-## White vapour that rises, curls and dissolves: from manholes, and larger from vents on roofs.
-func _steam(at: Vector3, size := 1.0) -> void:
-	if size == 1.0:
-		_near.tinted(Color(0.09, 0.09, 0.1)).cylinder(at + Vector3(0, -0.04, 0), Vector3.UP, 0.36, 0.02, 20)
-	var puff := QuadMesh.new()
-	puff.material = _vapour
-	var process := ParticleProcessMaterial.new()
-	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	process.emission_sphere_radius = 0.2
-	process.direction = Vector3(0.18, 1, 0.1)
-	process.spread = 9.0
-	process.initial_velocity_min = 0.6
-	process.initial_velocity_max = 1.2 * size
-	process.gravity = Vector3(0.12, 0.05, 0.05)
-	process.angle_max = 360.0
-	process.scale_min = 0.8 * size
-	process.scale_max = 1.3 * size
-	process.turbulence_enabled = true  # noise without sources (curl): the plume twists instead of spreading like a fan
-	process.turbulence_noise_strength = 0.7
-	process.turbulence_noise_scale = 3.0
-	process.turbulence_noise_speed = Vector3(0.3, 0.5, 0.2)
-	process.turbulence_influence_min = 0.03
-	process.turbulence_influence_max = 0.12
-	var growth := Curve.new()
-	growth.max_value = 3.0
-	growth.add_point(Vector2(0, 0.45))
-	growth.add_point(Vector2(1, 2.6))
-	var sizes := CurveTexture.new()
-	sizes.curve = growth
-	process.scale_curve = sizes
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1, 1, 1, 0.0))
-	ramp.add_point(0.15, Color(1, 1, 1, 0.42))
-	ramp.set_color(ramp.get_point_count() - 1, Color(1, 1, 1, 0.0))
-	var colors := GradientTexture1D.new()
-	colors.gradient = ramp
-	process.color_ramp = colors
-	var steam := GPUParticles3D.new()
-	steam.name = "Steam"
-	steam.amount = 18
-	steam.lifetime = 3.6
-	steam.process_material = process
-	steam.draw_pass_1 = puff
-	steam.position = at
-	steam.visibility_aabb = AABB(Vector3(-3, -1, -3) * size, Vector3(7, 8, 7) * size)
-	steam.visibility_range_end = 90.0 if size == 1.0 else 190.0
-	steam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(steam)
 
 
 # --- The park ---------------------------------------------------------------

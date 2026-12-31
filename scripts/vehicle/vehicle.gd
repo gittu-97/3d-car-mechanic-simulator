@@ -6,12 +6,18 @@ extends RigidBody3D
 signal impact(delta_v: float)
 
 var last_push := Vector3.ZERO  ## change of velocity in the last impact: points away from what was hit
+signal jolted(strength: float, wheel: VehicleWheel)  ## a wheel hit a speed bump or the edge of a pothole, 0..1
 signal driver_changed(driver: Node)
 signal jack_changed(corner: int)
 
 const SUBSTEPS := 8
 const IMPACT_THRESHOLD := 1.2  ## m/s lost within a single tick
 const JACK_SECONDS := 0.9
+const JOLT_FROM := 0.55  ## m/s at which the road lifts a wheel, from where on it is felt as a knock
+const JOLT_FULL := 3.0
+const JOLT_MASS := 38.0  ## kg of wheel, tire and axle that are thrown against the body
+const JOLT_PAUSE := 0.12
+const PULL := 0.045  ## rad that a hard hit on one side turns the front wheels
 const JACK_ROLL := deg_to_rad(5.5)
 const JACK_PITCH := deg_to_rad(2.0)
 
@@ -67,6 +73,8 @@ var _jack_lift := 0.0
 var _jack_target := 0.0
 
 var _steer_angle := 0.0
+var pull := 0.0  ## rad that a pothole has knocked the steering aside
+var _jolt_pause := PackedFloat32Array([0, 0, 0, 0])
 var _last_velocity := Vector3.ZERO
 var _ignore_impact_ticks := 2
 var _blink := 0.0
@@ -303,7 +311,7 @@ func _update_steering(dt: float) -> void:
 	_steer_angle = move_toward(_steer_angle, target, rate * dt * maxf(limit, 0.15) / 0.6)
 	for wheel in wheels:
 		if wheel.front:
-			wheel.steer = _steer_angle
+			wheel.steer = _steer_angle + pull
 
 
 func _update_suspension(dt: float) -> void:
@@ -318,8 +326,25 @@ func _update_suspension(dt: float) -> void:
 			left.load = maxf(0.0, left.load + transfer)
 		if right.grounded:
 			right.load = maxf(0.0, right.load - transfer)
+	_feel_edges(dt)
 	for wheel in wheels:
 		wheel.prepare_tire(self)
+
+
+## Knocks from speed bumps and potholes: the thrown-up wheel hits the body, and one on its own tugs at the steering.
+func _feel_edges(dt: float) -> void:
+	pull *= exp(-7.0 * dt)
+	for i in 4:
+		_jolt_pause[i] = maxf(0.0, _jolt_pause[i] - dt)
+		var wheel := wheels[i]
+		if wheel.climb < JOLT_FROM or _jolt_pause[i] > 0.0:
+			continue
+		_jolt_pause[i] = JOLT_PAUSE
+		var strength := clampf((wheel.climb - JOLT_FROM) / (JOLT_FULL - JOLT_FROM), 0.02, 1.0)
+		apply_impulse(Vector3.UP * minf(wheel.climb, JOLT_FULL) * JOLT_MASS, wheel.contact - global_position)
+		if wheel.front:
+			pull = clampf(pull - wheel.side * PULL * (0.3 + 0.7 * strength), -PULL, PULL)
+		jolted.emit(strength, wheel)
 
 
 func _update_drivetrain(dt: float) -> void:
@@ -385,7 +410,7 @@ func indicator_lit() -> bool:
 func _update_model(dt: float) -> void:
 	_blink = fposmod(_blink + dt, 0.72) if indicator != 0 else 0.0
 	model.update_wheels(wheels)
-	model.update_controls(_steer_angle / deg_to_rad(config.max_steer_degrees),
+	model.update_controls((_steer_angle + pull) / deg_to_rad(config.max_steer_degrees),
 			absf(forward_speed()) * 3.6, engine.rpm())
 	model.update_minor_gauges(condition.fluid(&"fuel").fraction(), condition.cooling.temperature)
 	var rear_lamps := condition.electrical.powered and condition.health(&"tail_lights") > 5.0

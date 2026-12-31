@@ -15,6 +15,7 @@ const DEPTH := [0.05, 0.0, 0.0, 0.018]  ## m, how uneven the ground is; it is dr
 static var _bumps := _make_bumps()
 static var wetness := 0.0  ## 0 dry .. 1 soaked, set by Climate
 
+var relief: RoadRelief  ## speed bumps and potholes
 var _half: int
 var _size: int
 var _cells := PackedByteArray()
