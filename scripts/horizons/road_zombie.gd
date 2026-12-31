@@ -22,7 +22,8 @@ var _until_hit := 0.0
 var _tick := 0
 var _seen := false
 var _voice := AudioStreamPlayer3D.new()
-static var _skin: StandardMaterial3D
+var _bones: Skeleton3D
+static var _looks: Dictionary[Material, Material] = {}  ## the clothes and skin of the living, and what becomes of them
 
 
 func setup(p_road: Horizons, who: StringName) -> void:
@@ -39,17 +40,51 @@ func setup(p_road: Horizons, who: StringName) -> void:
 	model = PersonModel.new()
 	add_child(model)
 	model.setup(road.rng, who)
-	if _skin == null:
-		_skin = MeshBuilder.material(Color(0.2, 0.27, 0.13, 0.6), 0.95)
-		_skin.cull_mode = BaseMaterial3D.CULL_BACK
-	for part: MeshInstance3D in model.find_children("Body", "MeshInstance3D", true, false):
-		part.material_overlay = _skin
+	_bones = model.find_children("*", "Skeleton3D", true, false)[0]
+	var body := _bones.get_node("Body") as MeshInstance3D
+	for i in body.mesh.get_surface_count():
+		body.set_surface_override_material(i, _dead(body.mesh.surface_get_material(i)))
 	_voice.stream = SoundBank.one_shot(&"groan")
 	_voice.position.y = 1.5
 	_voice.unit_size = 5.0
 	_voice.max_distance = 45.0
 	add_child(_voice)
 	hide_away()
+
+
+static func _dead(alive: Material) -> Material:
+	if not _looks.has(alive):
+		var mat := alive.duplicate() as StandardMaterial3D
+		var bare := Surfaces.SKIN.any(func(part: String) -> bool: return part in alive.resource_name.to_lower())
+		mat.albedo_color = Color(0.55, 0.62, 0.52) if bare else Color(0.4, 0.46, 0.38)
+		mat.subsurf_scatter_enabled = false
+		mat.rim_enabled = false
+		_looks[alive] = mat
+	return _looks[alive]
+
+
+## Bent forwards, the head on one side, the arms reaching out while it follows somebody.
+func shamble() -> void:
+	_bend(&"Spine", Quaternion(Vector3.RIGHT, 0.32))
+	_bend(&"Head", Quaternion(Vector3.BACK, 0.35))
+	if state != State.CHASE:
+		return
+	for side: String in ["Left", "Right"]:
+		var low := 0.12 if side == "Left" else 0.3
+		_point(side + "UpperArm", side + "LowerArm", Vector3(0, -low - 0.25, 1))
+		_point(side + "LowerArm", side + "Hand", Vector3(0, -low + 0.2, 1))
+
+
+## Turns a bone in the space of the figure, which looks towards +Z.
+func _bend(bone: StringName, turn: Quaternion) -> void:
+	var index := _bones.find_bone(bone)
+	var over := _bones.get_bone_global_pose(_bones.get_bone_parent(index)).basis.get_rotation_quaternion()
+	_bones.set_bone_pose_rotation(index, over.inverse() * turn * over * _bones.get_bone_pose_rotation(index))
+
+
+func _point(bone: String, end: String, to: Vector3) -> void:
+	var from := _bones.get_bone_global_pose(_bones.find_bone(end)).origin - _bones.get_bone_global_pose(_bones.find_bone(bone)).origin
+	_bend(bone, Quaternion(from.normalized(), to.normalized()))
 
 
 func hide_away() -> void:
@@ -151,6 +186,8 @@ func _physics_process(dt: float) -> void:
 		velocity.y = 3.2  # over low things
 	if state != State.DOWN:
 		model.move(Vector2(velocity.x, velocity.z).length(), dt)
+		if away < 60.0:
+			shamble()
 
 
 func _strike(player: Player) -> void:

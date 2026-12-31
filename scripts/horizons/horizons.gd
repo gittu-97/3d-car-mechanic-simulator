@@ -104,6 +104,9 @@ func _door(gate: Node3D) -> Area3D:
 
 
 func _exit_tree() -> void:
+	if not _plain.get_parent():  # nobody went to the desert
+		_plain.free()
+		_floor.free()
 	for index in _works:
 		WorkerThreadPool.wait_for_task_completion(_works[index][0])
 	_works.clear()
@@ -897,6 +900,7 @@ func reset() -> void:
 		for vehicle in vehicles():
 			_put_away(vehicle)
 		_close(null)
+		main.player.place(main.world.garage.player_spot(), main.world.garage.player_spot() + Vector3(0, 1.6, -5))
 	for vehicle: Vehicle in _away.keys():
 		if is_instance_valid(vehicle):
 			_wake(vehicle)

@@ -1,7 +1,10 @@
 # Car Mechanic & Driving Simulator
 
 First-person game for Windows, made with Godot 4.8: repair cars by hand in your garage, earn money with jobs, and drive
-through a city in the style of New York with traffic, weather, day and night.
+through a city in the style of New York with traffic, weather, day and night. A tunnel south of the avenue leads to an endless
+desert road, where you have to find food, water, fuel and spare parts.
+
+![The desert road](docs/desert_road.jpg)
 
 ![The town before and the city now](docs/city_before_after.jpg)
 

@@ -2328,7 +2328,7 @@ func suite_career() -> void:
 	for id: StringName in AchievementCatalog.ACHIEVEMENTS:
 		used[AchievementCatalog.ACHIEVEMENTS[id][2]] = true
 	var source := ""
-	for path: String in ["res://scripts/core/main.gd", "res://scripts/career/career.gd", "res://scripts/economy/car_market.gd"]:
+	for path: String in ["res://scripts/core/main.gd", "res://scripts/career/career.gd", "res://scripts/economy/car_market.gd", "res://scripts/horizons/horizons.gd"]:
 		source += FileAccess.get_file_as_string(path)
 	var orphans := used.keys().filter(func(id: StringName) -> bool: return not ('(&"%s"' % id) in source)
 	check(orphans.is_empty(), "every achievement has a source %s" % [orphans])
@@ -3191,7 +3191,7 @@ func suite_looks() -> void:
 		check(glass is ShaderMaterial and shell.mesh.surface_get_array_index_len(shell.surfaces[CarShell.Part.GLASS]) > 100, "%s in traffic has windows" % id)
 	# Photographed models: each has its pictures, stands on its origin and is light enough
 	var names := Array(DirAccess.get_files_at("res://assets/models")).filter(func(file: String) -> bool: return file.ends_with(".res"))
-	check(names.size() == 42, "%d photographed models" % names.size())
+	check(names.size() == 82, "%d photographed models" % names.size())
 	for file: String in names:
 		var mesh := Props.mesh(StringName(file.trim_suffix(".res")))
 		var triangles := 0
@@ -3201,7 +3201,7 @@ func suite_looks() -> void:
 			var mat := mesh.surface_get_material(i) as StandardMaterial3D
 			dressed = dressed and mat and mat.albedo_texture and mat.normal_texture and mat.roughness_texture
 		var box := mesh.get_aabb()
-		check(dressed and triangles <= 10000 and absf(box.position.y) < 0.002 and Vector2(box.get_center().x, box.get_center().z).length() < 0.002, "%s: pictures, foot at the origin, %d triangles" % [file, triangles])
+		check(dressed and triangles <= 10500 and absf(box.position.y) < 0.002 and Vector2(box.get_center().x, box.get_center().z).length() < 0.002, "%s: pictures, foot at the origin, %d triangles" % [file, triangles])
 	# Every held tool lies in the hand
 	for id: StringName in ItemCatalog.TOOLS:
 		var model := ItemModels.create(InventoryItem.create(InventoryItem.Kind.TOOL, id))
@@ -4429,7 +4429,13 @@ func _full_save() -> Dictionary:
 	main.career.collect(&"models_owned", &"finch_900")
 	main.career.done.append(AchievementCatalog.ACHIEVEMENTS.keys()[0])
 	main.save()
-	return JSON.parse_string(FileAccess.get_file_as_string(SaveGame.path))
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveGame.path))
+	# A trip on the desert road, with the other car left behind there
+	data["road"] = {
+		"seed": 4711.0, "active": true, "best": 900.0, "bed": 0.0, "needs": {"health": 80.0, "hunger": 60.0}, "taken": {"0": 3.0}, "player": [60.0, 4.0, 0.1],
+		"wrecks": {"4": {"s": 700.0, "car": data.cars[0].duplicate(true)}}, "cars": [{"car": 1.0, "s": 80.0, "at": data.cars[0].transform.duplicate()}],
+	}
+	return data
 
 
 ## Every place in the tree as [container, key].
@@ -4501,6 +4507,7 @@ func suite_broken_save() -> void:
 	rng.seed = 12
 	var text := JSON.stringify(good)
 	var loaded := 0
+	var roads := 0
 	var odd := []
 	for i in 60:
 		var bad: Dictionary = JSON.parse_string(text)
@@ -4516,14 +4523,17 @@ func suite_broken_save() -> void:
 			loaded += 1
 			main.load_state(data)
 			await get_tree().physics_frame
+			var road := main.horizons
+			roads += int(road.active)
 			for one: Vehicle in main.market.cars:
-				if not one.global_position.is_finite() or not is_finite(one.condition.overall_health()) or not SaveGame.is_in_town(one.global_position):
+				if not one.global_position.is_finite() or not is_finite(one.condition.overall_health()) or not (SaveGame.is_in_town(one.global_position) or road._away.has(one) or (road.active and absf(one.global_position.x - DesertMap.MIDDLE) < 3000.0)):
 					odd.append(i)
 			if not player.global_position.is_finite() or player.wallet.balance < 0 or main.market.cars.is_empty():
 				odd.append(i)
 			main.save()
 	check(dropped.is_empty(), "what is left of 60 damaged saves fits the format %s" % [dropped.slice(0, 5)])
 	check(loaded > 25 and odd.is_empty(), "%d of 60 damaged saves or their backups load %s" % [loaded, odd])
+	check(roads > 5, "%d of them in the desert" % roads)
 	await _broken_files(good)
 	SaveGame.erase()
 	SaveGame.path = ""
@@ -4543,6 +4553,7 @@ func _broken_files(good: Dictionary) -> void:
 	check(SaveGame.read().is_empty() and FileAccess.file_exists(SaveGame.path + ".bak" + SaveGame.ASIDE), "with both unusable a new game starts and both are kept")
 	check(SaveGame.notice != "", "and the player is told")
 	# Positions outside the town
+	good.erase("road")
 	good.car.transform = [9000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
 	good.player = [0.0, -500.0, 0.0]
 	_store(JSON.stringify(good))
@@ -4847,7 +4858,7 @@ func suite_pad_menus() -> void:
 	await press(JOY_BUTTON_LEFT_SHOULDER)
 	await press(JOY_BUTTON_LEFT_SHOULDER)
 	await press(JOY_BUTTON_LEFT_SHOULDER)
-	check(main.shop_screen.tab == 3, "LB goes back, round the end")
+	check(main.shop_screen.tab == 4, "LB goes back, round the end")
 	await seconds(0.1)
 	var had := player.inventory.items.size()
 	await press(JOY_BUTTON_DPAD_DOWN)

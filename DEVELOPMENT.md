@@ -57,7 +57,8 @@ The result is one file of about 440 MB that runs without Godot. The settings are
 | | | L, Z, X, H | headlights, left / right indicator, horn |
 | | | V | wash the windshield |
 
-On foot also: Tab inventory, I inspect, P career, C crouch, mouse wheel switch item, hold E to work.
+On foot also: Tab inventory, I inspect, P career, C crouch, mouse wheel switch item, hold E to work,
+left mouse button use what is held (eat, drink, hit, shoot, light), B relieve yourself (desert road only). Gamepad: LT and D-pad left.
 
 Gamepad (Xbox names; PlayStation names are shown for those gamepads):
 
@@ -111,6 +112,10 @@ scrolls. All of this except Start and Esc can be changed under Controls in the p
 | `scripts/vehicle/vehicle_camera_rig.gd`, `vehicle_audio.gd` | Views and sounds |
 | `scripts/vehicle/models/` | `CarModel` interface and one builder per car. `BodyModel` makes everything in code; `SculptedModel` puts a modelled body around the same engine bay, brakes and underside |
 | `scripts/vehicle/models/car_kit.gd`, `car_materials.gd`, `assets/cars/` | The pieces of a modelled car with their places (steering wheel, mirrors, plates); materials shared by all cars |
+| `scripts/horizons/horizons.gd` | The desert road: going there and back, land that grows ahead, wrecks, dangers, saving |
+| `scripts/horizons/desert_map.gd`, `desert_chunk.gd`, `desert_surface.gd` | Where road, dunes and places are (all from one seed); 256 m of land, prepared in another thread; grip there |
+| `scripts/horizons/road_shells.gd`, `road_place.gd`, `road_loot.gd` | Looks of the 15 kinds of places; what can be used there; what lies there |
+| `scripts/horizons/road_needs.gd`, `road_actions.gd`, `road_zombie.gd`, `road_saucer.gd` | Hunger to health; using what is held; the dangers |
 | `scripts/world/` | Town, garage, and `SurfaceMap` (road type per square metre; grip, drag, bumps of each) |
 | `scripts/ui/` | HUD, gauges, pause menu, full screens |
 | `scripts/economy/` | `Wallet`, `PriceList`, `JobCatalog` (data), `RepairJob` (one order), `JobManager` (board, customer's car) |
@@ -664,6 +669,29 @@ Measured on 31 December at 1920x1080 on high (RX 6600 XT), before and after in t
 the start takes half a second longer. Another program used the computer during part of the runs. Pictures: `docs/road_hazards.jpg`, made with `--hazards`.
 Together with the advertisements (merged on 31 December), 6 views, one run each: 73 fps without the road work, 81 with it, within the usual variation.
 In one full test run `swap_body@finch_900` crashed the engine once (segmentation fault, no message); 24 repeats passed, cause unknown.
+
+## The desert road: complete
+
+The mechanics follow the game "Drive Beyond Horizons"; its files, names and pictures are not used. The city, garage, jobs and look are unchanged.
+
+- [x] A tunnel at the south end of the avenue (sign DESERT HIGHWAY) leads to a road without an end, on foot or by car, and back
+- [x] Every game has its own road: dunes, table mountains, power line, a place every 560 m, never more than 3.6 km between two pumps
+- [x] 15 kinds of places: house, gas station, garage, motel, diner, radio mast, water tower, camp, graves, dump, wreck, bus stop, billboard, mine field, ramp
+- [x] Health, food, water, rest and bladder; they only change on the road. Eat, drink, sleep in beds, buy from machines, find things
+- [x] Wrecked cars with parts to take off and use, or to repair and keep (four cars at most). A tow truck brings everything home for money
+- [x] Bat, crowbar, pistol; zombies, more awake at night; mines; pumps that explode; a flying saucer at night far from the city that a radio mast keeps away
+- [x] Dust storms, wells and taps, canisters to fill with fuel or water, a fifth shop tab "Road trip", four achievements
+- [x] Saved with the game: place on the road, needs, taken things, wrecks, cars left behind
+
+How it fits together: `DesertMap` answers everything from the seed, so the save holds a number and what was changed. The desert lies 4 km beside the city,
+which is hidden and stopped meanwhile. After 4.6 km everything is moved back, so that positions stay exact; `Horizons.along()` gives the metres from the tunnel.
+A new kind of place needs an entry in `DesertMap.KINDS`, a function in `RoadShells` for the look and one in `RoadPlace` for the use.
+
+Left out on purpose: loading things into the trunk or on a roof rack, playing together, parts that fly, slopes on the road itself.
+Suites: `road_trip`, `road_life`, `road_save`. Pictures: `docs/desert_road.jpg`, made with `--horizons`; add `--people` or `--drive` for things in the hand or a timed drive.
+
+Measured on 31 December at 1920x1080 on high (RX 6600 XT): standing in the desert 5 to 6 ms per frame; driving at 120 km/h 8.1 ms (median), 1 % of the
+frames above 34 ms, longest 83 ms. In the city, before and after in turn, one run each: garage 27.8 and 28.0 ms, street 9.7 and 8.3 ms. Both versions had the slow spells described above.
 
 ## Pending
 

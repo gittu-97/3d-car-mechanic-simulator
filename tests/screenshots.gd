@@ -1045,6 +1045,8 @@ func _horizon_people(_car: Vehicle) -> void:
 		road.zombies[i].rotation.y = 3.3 + i * 0.5
 		road.zombies[i].set_physics_process(false)
 		road.zombies[i].model.move(2.0, 0.4)
+		road.zombies[i].state = RoadZombie.State.CHASE if i == 0 else RoadZombie.State.IDLE
+		road.zombies[i].shamble()
 	player.place(place.to_global(Vector3(-1, 0.1, 15.5)), place.to_global(Vector3(-1, 1.2, 12)))
 	for id: StringName in ItemCatalog.SUPPLIES:
 		var item := InventoryItem.create(InventoryItem.Kind.SUPPLY, id)

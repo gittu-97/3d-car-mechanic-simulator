@@ -1,6 +1,6 @@
 # Free textures and models
 
-All of these were downloaded on 30 December 2026 and are in the game: 60 textures and models (groups 1 to 4), 15 people with 5 motions (group 5) and 12 cars (group 6).
+All of these were downloaded on 30 and 31 December 2026 and are in the game: 60 textures and models (groups 1 to 4), 15 people with 5 motions (group 5) 12 cars (group 6) and what stands in the desert (group 8).
 
 - Licence of every texture and model in groups 1 to 4: CC0, which allows any use, also commercial, without naming the author.
   Checked on the licence pages of [Poly Haven](https://polyhaven.com/license), [ambientCG](https://docs.ambientcg.com/license/).
@@ -19,6 +19,7 @@ All of these were downloaded on 30 December 2026 and are in the game: 60 texture
 | **Groups 1 to 4** | **60** | **310.3 MB** |
 | 5. People | 15 people, 5 motions | 948 MB |
 | 6. Cars | 12 | 136.3 MB |
+| 8. The desert road | 37 | 110.7 MB |
 
 ## 1. Textures: 210.4 MB
 
@@ -171,3 +172,49 @@ sitting down on a chair stand in for it. A better clip can be added without code
 
 Every file with address, size and checksum: [work_motion_files.csv](work_motion_files.csv). In the game is only the result,
 `assets/characters/mechanic/work_motions.scn` (0.5 MB), made by `tools/build_work_motions.gd`.
+
+## 8. The desert road: 110.7 MB, downloaded on 31 December 2026
+
+All from Poly Haven, licence CC0 (any use, no name needed). Two of them are ground pictures (sand, rock wall), the rest are models: rocks, dry plants,
+power poles, furniture of the houses, food, tools and weapons. `tools/build_desert.mjs` and `tools/build_models.gd` convert them. The buildings, signs, pumps,
+the saucer, soda cans and water bottles are generated in code. Nothing comes from the game "Drive Beyond Horizons".
+
+| Asset | Size |
+|---|---|
+| [Ammo Box](https://polyhaven.com/a/ammo_box) | 1.5 MB |
+| [Bar Chair Round 01](https://polyhaven.com/a/bar_chair_round_01) | 2.8 MB |
+| [Baseball Bat](https://polyhaven.com/a/baseball_bat) | 1.7 MB |
+| [Boombox](https://polyhaven.com/a/boombox) | 3.1 MB |
+| [Covered Car](https://polyhaven.com/a/covered_car) | 2.3 MB |
+| [Dead Quiver Trunk](https://polyhaven.com/a/dead_quiver_trunk) | 2.3 MB |
+| [Dry Branches Medium 01](https://polyhaven.com/a/dry_branches_medium_01) | 3.3 MB |
+| [Electric Stove](https://polyhaven.com/a/electric_stove) | 2.0 MB |
+| [Korean Public Payphone 01](https://polyhaven.com/a/korean_public_payphone_01) | 5.6 MB |
+| [Long Life Food](https://polyhaven.com/a/long_life_food) | 2.0 MB |
+| [Medical Box](https://polyhaven.com/a/medical_box) | 2.0 MB |
+| [Modular Electricity Poles](https://polyhaven.com/a/modular_electricity_poles) | 12.4 MB |
+| [Namaqualand Boulder 02](https://polyhaven.com/a/namaqualand_boulder_02) | 5.1 MB |
+| [Namaqualand Boulder 03](https://polyhaven.com/a/namaqualand_boulder_03) | 3.8 MB |
+| [Namaqualand Boulder 05](https://polyhaven.com/a/namaqualand_boulder_05) | 4.7 MB |
+| [Namaqualand Boulder 06](https://polyhaven.com/a/namaqualand_boulder_06) | 5.3 MB |
+| [Namaqualand Cliff 01](https://polyhaven.com/a/namaqualand_cliff_01) | 4.5 MB |
+| [Painted Wooden Cabinet](https://polyhaven.com/a/painted_wooden_cabinet) | 1.9 MB |
+| [Painted Wooden Chair 01](https://polyhaven.com/a/painted_wooden_chair_01) | 0.5 MB |
+| [Painted Wooden Table](https://polyhaven.com/a/painted_wooden_table) | 1.8 MB |
+| [Plastic Bottle Gallon](https://polyhaven.com/a/plastic_bottle_gallon) | 1.4 MB |
+| [Plastic Monobloc Chair 01](https://polyhaven.com/a/plastic_monobloc_chair_01) | 2.0 MB |
+| [Portable Generator](https://polyhaven.com/a/portable_generator) | 3.4 MB |
+| [Propane Tank](https://polyhaven.com/a/propane_tank) | 2.2 MB |
+| [Quiver Tree 02](https://polyhaven.com/a/quiver_tree_02) | 4.5 MB |
+| [Service Pistol](https://polyhaven.com/a/service_pistol) | 3.3 MB |
+| [Shrub 02](https://polyhaven.com/a/shrub_02) | 2.1 MB |
+| [Signal Flashlight](https://polyhaven.com/a/signal_flashlight) | 2.0 MB |
+| [Sofa 02](https://polyhaven.com/a/sofa_02) | 0.4 MB |
+| [Steel Frame Shelves 01](https://polyhaven.com/a/steel_frame_shelves_01) | 1.6 MB |
+| [Stone Fire Pit](https://polyhaven.com/a/stone_fire_pit) | 2.5 MB |
+| [Television 02](https://polyhaven.com/a/television_02) | 1.2 MB |
+| [Vintage Day Bed](https://polyhaven.com/a/vintage_day_bed) | 2.4 MB |
+| [Wild Rooibos Bush](https://polyhaven.com/a/wild_rooibos_bush) | 2.6 MB |
+| [Wooden Picnic Table](https://polyhaven.com/a/wooden_picnic_table) | 4.3 MB |
+| [Gravelly Sand](https://polyhaven.com/a/gravelly_sand) | 3.3 MB |
+| [Rock Face 03](https://polyhaven.com/a/rock_face_03) | 2.9 MB |

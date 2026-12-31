@@ -264,7 +264,7 @@ func _home() -> void:
 	_lamp(Vector3(0, 2.82, 0))
 	_prop(&"day_bed", Vector3(-2.9, 0.12, -2.2), 0.0)
 	_prop(&"stove", Vector3(3.55, 0.12, -2.6), 0.0)
-	_prop(&"cabinet", Vector3(2.2, 0.12, -2.7), 0.0)
+	_prop(&"cabinet", Vector3(0.9, 0.12, -2.7), 0.0)
 	_prop(&"wooden_table", Vector3(1.9, 0.12, 0.6), 0.3)
 	_prop(&"wooden_chair", Vector3(1.0, 0.12, 0.5), PI * 0.5, 1.0)
 	_prop(&"steel_shelves", Vector3(3.7, 0.12, 0.9), -PI * 0.5)

@@ -177,7 +177,7 @@ static func _supply(id: StringName) -> Node3D:
 	if form != &"":
 		var size := 0.6 if id == &"medkit" or id == ItemCatalog.AMMO else 1.0
 		var tall := Props.mesh(form).get_aabb().size.y * size
-		Props.put(root, form, Vector3(0, -tall * 0.5, -0.04), PI if id == &"flashlight" else 0.0, size)
+		Props.put(root, form, Vector3(0, -tall * 0.5, -0.04), PI if id == &"flashlight" or id == &"medkit" else 0.0, size)
 		return root
 	var body := MeshBuilder.new()
 	if id == &"water_bottle":
