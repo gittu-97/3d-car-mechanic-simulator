@@ -615,6 +615,34 @@ During one, the game itself runs a little slower too (about 95 instead of 120 st
 
 Pictures: `docs/graphics4_before_after.jpg` (left before, right after).
 
+## Advertisements, lettering and placement: complete
+
+| Wish | In the game |
+|---|---|
+| Sharp lettering | Letters are stored as distances to their edge (one channel for headlines, one for small letters, one for boxes), so the shaders draw a crisp edge at every distance and angle. `assets/signs/` holds the finished pictures |
+| Typography | `ads.gd` lists 12 brands and 6 painted walls. Each has a wordmark, a headline, a tagline and small print in fonts that suit it, with drop shadow, badge and knockout box |
+| Layouts | `tests/bake/ad_painter.gd` draws logo, hero picture, badge and text from shapes: three layouts in 2:3, two in 16:9, one in 4:1, two for painted walls. Nothing is ever stretched |
+| Painted walls | `mural.gdshader` reads the same brick picture and relief as the wall below, so joints and bumps show through. Paint is thinner in the joints and on the edges, flaked in patches, bleached and streaked with soot |
+| Mounted signs | Box, border, steel brackets to the wall; print has gooseneck lamps whose cones match the light on it. Roof boards stand on a steel truss with crossed braces |
+| Shop names | `letters.gdshader`: 33 names in sheet metal with real depth. One flat quad each; the shader follows the ray through the letters. Lit from the front, from behind, or not at all |
+| Placement | `sign_places.gd` knows every wall with its windows, fire escapes, roof huts, tanks and air conditioning. It refuses whatever covers a window or another sign, hides behind a fire escape or reaches over a corner |
+| Screens at the crossing | Hang on clad parts of the wall which take the place of whole windows |
+| Painted walls, choice | Only bare side walls, above the house next door, checked with rays from the street; the brand that stands out best from the bricks |
+
+After changes to the brands run `tests/bake/bake.tscn -- signs` (about 40 seconds), after new shop names `-- names`. The painter reads fonts of Windows and Office
+(`C:/Windows/Fonts`), so it needs a PC that has them; the game itself only contains pictures of the letters, no font.
+
+Street signs and small boards keep `Label3D`, now with a narrow, bold MSDF version of the engine's own font (`Signage.print_font`).
+
+The random numbers of the city were left alone: all houses are the same as before.
+
+Measured on 31 December in turn with the version before, two runs each, high: averages 60 and 97 before, 97 and 83 now. The slow spells described above decide
+these averages; views without one in either version cost the same (crossing 6.0 ms before, 6.1 ms now; SoHo 6.0 and 6.2; Midtown 5.9 and 6.0). Dusk, foggy
+mornings and rain on Broadway stay at 45 to 57 during a slow spell in both versions. Medium 130. Video memory 1754 before, 1680 MB now. Two runs each started in
+5.1 and 5.5 s before, 5.8 and 6.7 s now; loading the pictures takes 0.13 s of that, choosing the painted walls about 0.12 s.
+
+Pictures: `docs/graphics5_before_after.jpg` (left before, right after).
+
 ## Pending
 
 - A real recording of somebody getting into and out of a car: sitting down on a chair stands in for it (docs/ASSET_LIST.md, group 7)

@@ -26,6 +26,7 @@ func _solid(builder: MeshBuilder, center: Vector3, size: Vector3) -> void:
 func _sign(text: String, at: Vector3, height: float, color := Color.WHITE) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
+	label.font = Signage.print_font()
 	label.font_size = 96
 	label.pixel_size = height / 96.0
 	label.modulate = color

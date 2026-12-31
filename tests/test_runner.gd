@@ -3185,6 +3185,7 @@ func suite_graphics() -> void:
 	check(spray == null or not spray._spray.emitting, "a parked car throws up no water")
 	await _graphics_two()
 	await _city_lights()
+	_advertising()
 	await _daytime()
 
 func _graphics_two() -> void:
@@ -3347,15 +3348,14 @@ func _city_lights() -> void:
 	await seconds(0.8)
 	check(signs.screens.size() > 13 and signs.neons.size() > 20 and signs.halos.size() > 50, "%d screens and boards, %d faces of neon signs, %d halos" % [signs.screens.size(), signs.neons.size(), signs.halos.size()])
 	check(["Screens", "Neon", "Halos"].all(func(title: String) -> bool: return signs.get_node(title) is MultiMeshInstance3D), "each kind is a single draw")
-	var kinds := signs.customs.map(func(look: Color) -> int: return int(look.g))
+	var kinds := signs.customs.map(func(look: Color) -> int: return int(look.g) % 4)
 	var powers := signs.customs.map(func(look: Color) -> float: return look.a)
 	check(range(3).all(func(kind: int) -> bool: return kind in kinds) and powers.max() - powers.min() > 0.3, "LED, LCD and vinyl, brightness from %.2f to %.2f" % [powers.min(), powers.max()])
 	check(signs.lights.size() == signs.screens.size() and signs.lights.all(func(light: Light3D) -> bool: return light.visible and not light.shadow_enabled and light.distance_fade_enabled), "at night each lights the street, without shadows and only near by")
 	await seconds(1.5)
 	var fits := true
 	for i in signs.lights.size():
-		var ad: Array = Signage.ADS[signs.showing(i)]
-		var goal := (ad[1] as Color).lerp(ad[2], 0.6)
+		var goal := Ads.glow(signs.showing(i))
 		fits = fits and signs.lights[i].light_color.s > goal.s * 0.3
 	check(fits, "in the colours of the picture")
 	var led := kinds.find(Signage.Kind.LED)
@@ -3370,6 +3370,62 @@ func _city_lights() -> void:
 	climate.set_hours(3.0)
 	await seconds(0.8)
 	check(evening > 0.95 and walls.get_shader_parameter(&"awake") < 0.55, "most windows are dark at three in the morning")
+
+
+func _advertising() -> void:
+	var city: City = main.world.city
+	var signs := city.signs
+	var places := city.places
+	var pages := Ads.layers()
+	var art: Texture2DArray = load(Ads.ART)
+	var ink: Texture2DArray = load(Ads.INK)
+	check(art.get_layers() == pages.size() and ink.get_layers() == pages.size(), "%d advertisements with pictures and letters" % pages.size())
+	check(art.has_mipmaps() and ink.has_mipmaps() and art.get_width() >= 1024, "sharp from far and near")
+	check(pages.all(func(page: Array) -> bool: return ["name", "head", "tag", "small"].all(func(part: String) -> bool: return page[0][part] != "")), "each has a brand, a headline, a tagline and small print")
+	check(Ads.BRANDS.all(func(brand: Dictionary) -> bool: return brand.badge != "" and absf(Ads.on_box(brand).get_luminance() - (brand.box as Color).get_luminance()) > 0.3), "and a badge that can be read")
+	check(City.SHOPS.all(func(shop: String) -> bool: return shop in Ads.NAMES) and load(Ads.NAMES_SHEET).get_meta(&"sizes").size() == Ads.NAMES.size(), "every shop has its name in metal")
+	check(signs.letters.size() >= city.lintels.size() and city.lintels.size() > 100, "%d names over shops" % city.lintels.size())
+	check(city.lintels.all(func(sign: Vector4) -> bool: return sign.x <= sign.z - 0.5 and sign.y <= sign.w - 0.2 and sign.y > 0.12), "none longer or higher than the board behind it")
+
+	var stretched := 0
+	for i in signs.screens.size():
+		var size := signs.screens[i].basis.get_scale()
+		stretched += int(absf(size.x / size.y / Ads.ASPECT[signs.formats[i]] - 1.0) > 0.01)
+	check(stretched == 0 and signs.formats.has(Ads.Format.TALL) and signs.formats.has(Ads.Format.WIDE) and signs.formats.has(Ads.Format.BANNER), "2:3, 16:9 and 4:1, none stretched")
+	check(city.screens == City.SCREENS.size(), "%d screens at the crossing" % city.screens)
+
+	# Every sign again, as if it was not there yet
+	var faults: Array[String] = []
+	var count := [0, 0, 0, 0]
+	for sign: Array in places.placed:
+		var side: SignPlaces.Facade = sign[0]
+		side.signs.erase(sign[1])
+		var fault := places.trouble(side, sign[1], sign[2])
+		side.signs.append(sign[1])
+		count[sign[2]] += 1
+		if fault != "":
+			faults.append("%s at %s %s" % [SignPlaces.What.keys()[sign[2]], side.at((sign[1] as Rect2).get_center()), fault])
+	check(faults.is_empty(), "%d paintings, %d screens and %d neon signs clear of windows, fire escapes, corners and each other %s" % [count[0], count[1], count[3], faults.slice(0, 3)])
+	var paintings := places.placed.filter(func(sign: Array) -> bool: return sign[2] == SignPlaces.What.PAINT)
+	check(paintings.size() > 6 and paintings.all(func(sign: Array) -> bool: return sign[0].bays == 0.0), "paint only on bare brick")
+	check(paintings.all(func(sign: Array) -> bool: return places.seen_from_street(sign[0], sign[1], main.world.surfaces) > 0), "each can be seen from a street")
+	check(paintings.all(func(sign: Array) -> bool: return not places.in_front(sign[0]).any(func(shade: Rect2) -> bool: return shade.intersects(sign[1]))), "nothing stands close in front of one")
+	check(signs.roof_spots.size() > 5 and signs.roof_spots.all(places.is_free), "%d boards on roofs, clear of huts, tanks and air conditioning" % signs.roof_spots.size())
+
+	# The rules themselves, on a wall of 10 x 10 m with three windows on each of three floors
+	var rules := SignPlaces.new()
+	var wall := rules.add_side(Vector2.ZERO, Vector2(0, 1), 10.0, 0.0, 10.0, 3.0, 3.0, Color.WHITE, 0)
+	const SCREEN := SignPlaces.What.SCREEN
+	check(rules.trouble(wall, Rect2(2, 2, 5, 5), SCREEN) == "covers windows", "no sign over windows")
+	wall.bare.append(Rect2(0, 0, 10, 10))
+	check(rules.trouble(wall, Rect2(2, 2, 5, 5), SCREEN) == "", "but on a clad part")
+	check(rules.trouble(wall, Rect2(6, 2, 5, 5), SCREEN) != "" and rules.trouble(wall, Rect2(2, 7, 5, 5), SCREEN) != "", "not over a corner or the roof")
+	wall.blocked.append(Rect2(6, 0, 3, 8))
+	check(rules.trouble(wall, Rect2(2, 2, 5, 5), SCREEN) != "", "not behind a fire escape")
+	rules.place(wall, Rect2(1, 1, 3, 3), SCREEN)
+	check(rules.trouble(wall, Rect2(3, 3, 2, 2), SCREEN) != "", "not on another sign")
+	rules.boxes.append(AABB(Vector3(4, 0, 2), Vector3(2, 6, 2)))
+	check(rules.in_front(wall).size() == 1 and rules.in_front(wall)[0].is_equal_approx(Rect2(4, 0, 2, 6)), "a house in front hides its own shape")
 
 
 func suite_persist_world() -> void:

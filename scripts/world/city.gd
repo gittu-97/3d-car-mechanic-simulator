@@ -105,6 +105,23 @@ class Cell:
 	var near := CityMesh.new()
 
 
+## Screens around the crossing of Broadway and 5th Avenue: about where the middle is, direction it faces, about how
+## large, kind. The wall gets a clad part without windows for each, in whole bays and floors.
+const SCREENS := [
+	[Vector3(50.2, 13.5, -17.5), Vector2(-1, 0), Vector2(10, 14), Signage.Kind.LED],
+	[Vector3(56.5, 12.0, -10.2), Vector2(0, 1), Vector2(9, 11), Signage.Kind.LED],
+	[Vector3(68.5, 15.0, -10.2), Vector2(0, 1), Vector2(11, 7), Signage.Kind.LCD],
+	[Vector3(50.2, 12.0, 17.0), Vector2(-1, 0), Vector2(9, 12), Signage.Kind.LED],
+	[Vector3(56.8, 14.0, 10.2), Vector2(0, -1), Vector2(10, 15), Signage.Kind.LED],
+	[Vector3(68.8, 11.0, 10.2), Vector2(0, -1), Vector2(9, 6), Signage.Kind.VINYL],
+	[Vector3(29.8, 11.0, 14.6), Vector2(1, 0), Vector2(7, 8), Signage.Kind.LCD],
+	[Vector3(25.5, 11.5, 10.2), Vector2(0, -1), Vector2(6.5, 8), Signage.Kind.LED],
+	[Vector3(29.8, 11.0, -16.0), Vector2(1, 0), Vector2(8, 9), Signage.Kind.VINYL],
+	[Vector3(26.9, 11.0, -10.2), Vector2(0, 1), Vector2(4.6, 9), Signage.Kind.LCD],
+]
+const MURALS := 12  ## at most
+
+
 static var footprints: Array[Rect2] = []  ## of all buildings, on the ground
 
 var world: World
@@ -115,13 +132,17 @@ var shops := 0
 var vents: Array[Vector3] = []  ## on roofs, where steam comes out
 var build_ms := 0
 var screens := 0  ## at the big crossing
+var lintels: Array[Vector4] = []  ## printed width and height of each shop name, and of the board behind it
 var signs := Signage.new()
+var places := SignPlaces.new()
 var _cells: Dictionary[Vector2i, Cell] = {}
 var _rng := RandomNumberGenerator.new()
 var _body: StaticBody3D
 var _now: Cell
 var _house := 0.0
 var _until_glow := 0.0
+var _blades: Array[Array] = []  ## neon signs of the building that is made now
+var _front: SignPlaces.Facade  ## last wall that was made
 
 
 ## True for places inside a building, where nothing may stand.
@@ -152,12 +173,11 @@ func _ready() -> void:
 		_row(data[0], data[1], data[2], data[3], data[4], data[5])
 	_draw_cells()
 	_draw_yards()
-	_big_crossing()
+	_paint_walls()
 	signs.name = "Signage"
 	signs.climate = world.climate
 	add_child(signs)
 	signs.build()
-	_murals()
 	_draw_river()
 	_draw_skyline()
 	_draw_bridge()
@@ -237,6 +257,7 @@ func _begin(area: Rect2, height: float, solid_height := 0.0) -> void:
 	occluder.occluder = box
 	occluder.position = Vector3(middle.x, 0, middle.y)
 	add_child(occluder)
+	places.boxes.append(AABB(Vector3(area.position.x, 0, area.position.y), Vector3(area.size.x, height + 0.8, area.size.y)))
 
 
 static func _v3(p: Vector2, y := 0.0) -> Vector3:
@@ -260,7 +281,60 @@ static func _span(area: Rect2, out: Vector2) -> float:
 func _side(area: Rect2, out: Vector2, low: float, high: float, floors: float, layer: CityMesh.Wall, color: Color, first := 0.0, bay := BAY) -> void:
 	var width := _span(area, out)
 	var right := _right(out)
-	_now.walls.wall(_v3(_face(area, out) - right * width * 0.5, low), _v3(right * width), high - low, maxf(1.0, roundf(width / bay)), floors, layer, color, _house, first)
+	var left := _face(area, out) - right * width * 0.5
+	var bays := maxf(1.0, roundf(width / bay))
+	_front = places.add_side(left, out, width, low, high, 0.0 if layer == W.BLANK else bays, floors, color, int(_house))
+	var wishes: Array[Array] = []
+	for wish: Array in SCREENS:
+		var from := Vector2(wish[0].x, wish[0].z) - left
+		var middle := Vector2(from.dot(right), wish[0].y)
+		if wish[1] == out and absf(from.dot(out)) < 1.0 and Rect2(0, low, width, high - low).has_point(middle):
+			wishes.append([middle, wish])
+	if not wishes.is_empty():
+		_clad(_front, wishes, layer, first)
+		return
+	_now.walls.wall(_v3(left, low), _v3(right * width), high - low, bays, floors, layer, color, _house, first)
+
+
+## Wall with parts where sheet metal takes the place of whole windows, and a screen on each.
+func _clad(side: SignPlaces.Facade, wishes: Array[Array], layer: CityMesh.Wall, first: float) -> void:
+	var pane := Vector2(side.width / side.bays, (side.high - side.low) / side.floors)
+	var whole := Vector2i(int(side.bays), int(side.floors))
+	var show := func(a: Vector2i, b: Vector2i) -> void:  # windows that are left
+		if b.x > a.x and b.y > a.y:
+			var low := side.at(Vector2(a.x * pane.x, side.low + a.y * pane.y))
+			var along := _v3(side.right * (b.x - a.x) * pane.x)
+			var up := Vector3.UP * (b.y - a.y) * pane.y
+			_now.walls.quad(low, low + along, low + along + up, low + up, side.color, Rect2(a.x, -first - b.y, b.x - a.x, b.y - a.y), layer, _house)
+	wishes.sort_custom(func(a: Array, b: Array) -> bool: return a[0].x < b[0].x)
+	var done := 0  # windows from the left
+	for wish in wishes:
+		var middle: Vector2 = wish[0]
+		var size: Vector2 = wish[1][2] + Vector2(1.0, 1.0)
+		var count := Vector2i(clampi(roundi(size.x / pane.x), 1, whole.x - done), clampi(roundi(size.y / pane.y), 1, whole.y))
+		var from := Vector2i(clampi(roundi((middle.x - size.x * 0.5) / pane.x), done, whole.x - count.x), clampi(roundi((middle.y - side.low - size.y * 0.5) / pane.y), 0, whole.y - count.y))
+		var to := from + count
+		show.call(Vector2i(done, 0), Vector2i(from.x, whole.y))
+		show.call(Vector2i(from.x, 0), Vector2i(to.x, from.y))
+		show.call(Vector2i(from.x, to.y), Vector2i(to.x, whole.y))
+		done = to.x
+		var bare := Rect2(Vector2(from) * pane + Vector2(0, side.low), Vector2(count) * pane)
+		side.bare.append(bare)
+		_hang_screen(side, bare, wish[1][3])
+	show.call(Vector2i(done, 0), whole)
+
+
+func _hang_screen(side: SignPlaces.Facade, bare: Rect2, kind: Signage.Kind) -> void:
+	var turn := Basis(Vector3.UP, atan2(side.out.x, side.out.y))
+	_now.trims.trim = CityMesh.Trim.SHEET
+	_now.trims.box(side.at(bare.get_center(), -0.05), Vector3(bare.size.x, bare.size.y, 0.16), Color(0.17, 0.175, 0.18), turn)
+	_now.trims.trim = CityMesh.Trim.STEEL
+	for end: float in [bare.position.y, bare.end.y]:
+		_now.trims.box(side.at(Vector2(bare.get_center().x, end), 0.04), Vector3(bare.size.x + 0.1, 0.16, 0.22), Color(0.25, 0.25, 0.25), turn)
+	const GAP := 0.62
+	var hung := signs.add_screen(side.at(bare.get_center(), GAP + 0.03), side.out, bare.size - Vector2(1.0, 1.1), kind, GAP, screens)
+	screens += 1
+	places.place(side, Rect2(bare.get_center() - hung * 0.5, hung).grow(0.18), SignPlaces.What.SCREEN)
 
 
 func _is_front(area: Rect2, out: Vector2) -> bool:
@@ -303,6 +377,7 @@ func _building(area: Rect2, out: Vector2, kind: CityMesh.Wall, floors: int, dist
 		if front:
 			if home:
 				_side(area, side, 0.0, height, floors, kind, color)
+				_front.blocked.append(Rect2(0, 0, _front.width, GROUND))  # door and steps
 				_stoop(area, side, color)
 			else:
 				_shop_front(area, side, district)
@@ -311,6 +386,7 @@ func _building(area: Rect2, out: Vector2, kind: CityMesh.Wall, floors: int, dist
 			_cornice(area, side, height, trim, old)
 			if kind in [W.TENEMENT, W.BRICK] and floors <= 7 and _span(area, side) > 6.5 and _rng.randf() < 0.7:
 				_fire_escape(area, side, floors, ground)
+			_hang_blades()
 		elif not old:
 			_side(area, side, 0.0, height, floors, kind, color)
 		elif side == -out:
@@ -321,7 +397,7 @@ func _building(area: Rect2, out: Vector2, kind: CityMesh.Wall, floors: int, dist
 	_parapet(area, height - 0.05, trim * 0.9, 0.8 if old else 1.1)
 	_on_the_roof(area, height, floors)
 	if old and not home and district != District.VILLAGE and floors in range(3, 8) and _span(area, out) > 8.0:
-		signs.add_roof_board(_face(area, out), out, _span(area, out), height)
+		signs.add_roof_board(_face(area, out), out, _span(area, out), height, places)
 
 
 func _cornice(area: Rect2, out: Vector2, height: float, color: Color, rich: bool) -> void:
@@ -354,14 +430,23 @@ func _on_the_roof(area: Rect2, height: float, floors: int) -> void:
 	_now.trims.trim = CityMesh.Trim.SHEET
 	_now.near.trim = CityMesh.Trim.STEEL
 	_now.trims.box(_v3(hut, height + 1.35), Vector3(2.6, 2.7, 3.0), Color(0.36, 0.3, 0.26))
+	_takes(hut, height, Vector3(2.6, 2.7, 3.0))
 	if vents.size() < 14 and footprints.size() % 5 == 0:
 		vents.append(_v3(hut, height + 2.9))
 		_now.near.box(_v3(hut, height + 2.85), Vector3(0.7, 0.5, 0.7), Color(0.4, 0.41, 0.42))
 	if floors >= 5 and _rng.randf() < 0.6:
-		_water_tower(_v3(spot.call(1.7), height))
+		var tank: Vector2 = spot.call(1.7)
+		_water_tower(_v3(tank, height))
+		_takes(tank, height, Vector3(4.0, 8.5, 4.0))
 	for i in _rng.randi_range(1, 3):
 		var unit: Vector2 = spot.call(0.7)
 		_now.near.box(_v3(unit, height + 0.5), Vector3(1.5, 1.0, 1.1), Color(0.5, 0.52, 0.53))
+		_takes(unit, height, Vector3(1.5, 1.0, 1.1))
+
+
+## Something on a roof that no sign may stand in or behind.
+func _takes(at: Vector2, height: float, size: Vector3) -> void:
+	places.boxes.append(AABB(Vector3(at.x - size.x * 0.5, height, at.y - size.z * 0.5), size))
 
 
 ## Wooden tank on steel legs.
@@ -410,39 +495,50 @@ func _shop_front(area: Rect2, out: Vector2, district: District) -> void:
 		if not closed and count > 0:
 			var door := left + right * step * (i + count / 2 + 0.5) + out
 			world.trodden.append(Vector3(door.x, door.y, 2.4))
-			var gas := signs.add_neon(_shop_sign(middle + out * 0.2, out, step * count, paint), middle + right * step * count * 0.42, out, GROUND + 0.9)
-			if gas.a > 0.0:
-				world.lights.add_neon(_v3(middle + out * 1.7, 3.6), gas)
-			else:
-				world.lights.add_window(_v3(middle + out * 1.5, 2.3))
+			var text := _shop_sign(middle + out * 0.18, out, step * count, paint)
+			_blades.append([text, middle, right, out, step * count])
 			if _rng.randf() < 0.5:
 				var cloth := AWNINGS[_rng.randi() % AWNINGS.size()]
 				_now.near.trim = CityMesh.Trim.CANVAS
 				_now.near.box(_v3(middle + out * 0.62, 3.3), Vector3(step * count - 0.5, 0.05, 1.35), cloth, turn * Basis(Vector3.RIGHT, 0.5))
 				_now.near.box(_v3(middle + out * 1.2, 2.86), Vector3(step * count - 0.5, 0.28, 0.03), cloth * 0.85, turn)
+				signs.add_letters(text, _v3(middle + out * 1.216, 2.86), out, 0.15, step * count - 1.0, Color(0.93, 0.9, 0.82), 0.0)
 		shops += 1
 		i += count
 
 
 func _shop_sign(at: Vector2, out: Vector2, width: float, paint: Color) -> String:
 	var text: String = SHOPS[_rng.randi() % SHOPS.size()]
-	var light := paint.get_luminance() < 0.3
-	var label := _text(text, _v3(at, (3.85 + GROUND) * 0.5), out, minf(0.44, (width - 0.6) / text.length() * 1.6), Color(1.0, 0.9, 0.68) if light else Color(0.1, 0.05, 0.04))
-	label.visibility_range_end = SIGNS
+	var dark := paint.get_luminance() < 0.3
+	var look := hash(at) % 5
+	var face: Color = [Color(1.0, 0.86, 0.55), Color(0.95, 0.93, 0.88), Color(0.86, 0.68, 0.34), Color(0.98, 0.95, 0.85), Color(0.9, 0.32, 0.2)][look] if dark else [Color(0.12, 0.05, 0.04), Color(0.05, 0.12, 0.1), Color(0.3, 0.05, 0.05), Color(0.06, 0.07, 0.14), Color(0.1, 0.1, 0.1)][look]
+	var size := signs.add_letters(text, _v3(at, (3.85 + GROUND) * 0.5), out, 0.42, width - 0.7, face, 0.08, [2, 1, 2, 1, 1][look] if dark else 0)
+	lintels.append(Vector4(size.x, size.y, width, GROUND - 3.85))
 	return text
 
 
-func _text(text: String, at: Vector3, out: Vector2, height: float, color: Color) -> Label3D:
-	var label := Label3D.new()
-	label.text = text
-	label.font_size = 64
-	label.pixel_size = height / 50.0
-	label.modulate = color
-	label.outline_size = 0
-	label.position = at
-	label.rotation.y = atan2(out.x, out.y)
-	add_child(label)
-	return label
+## Neon signs stand beside the fire escape, not in it, and in front of masonry, not of a window.
+func _hang_blades() -> void:
+	for blade: Array in _blades:
+		var middle: Vector2 = blade[1]
+		var right: Vector2 = blade[2]
+		var out: Vector2 = blade[3]
+		var gas := Color.TRANSPARENT
+		for aside: float in [0.42, -0.42, 0.3, -0.3]:
+			var u: float = (middle + right * blade[4] * aside - _front.left).dot(right)
+			var pane := _front.width / maxf(_front.bays, 1.0)
+			u = clampf(roundf(u / pane) * pane, 0.12, _front.width - 0.12)
+			var area := Rect2(u - 0.06, GROUND + 0.42, 0.12, 1.1)
+			if places.trouble(_front, area, SignPlaces.What.BLADE) == "":
+				gas = signs.add_neon(blade[0], _front.left + right * u, out, GROUND + 0.9)
+				if gas.a > 0.0:
+					places.place(_front, area, SignPlaces.What.BLADE)
+				break
+		if gas.a > 0.0:
+			world.lights.add_neon(_v3(middle + out * 1.7, 3.6), gas)
+		else:
+			world.lights.add_window(_v3(middle + out * 1.5, 2.3))
+	_blades.clear()
 
 
 ## Steps up to the front door of a brownstone.
@@ -476,6 +572,16 @@ func _fire_escape(area: Rect2, out: Vector2, floors: int, ground: float) -> void
 	var turn := Basis(Vector3.UP, atan2(out.x, out.y))
 	var right := _right(out)
 	var at := _face(area, out) + right * _rng.randf_range(-0.2, 0.2) * width
+	var aside := (at - _front.left).dot(right)
+	if not _front.bare.is_empty():  # beside the screen, or nowhere
+		var bare := _front.bare[0]
+		var free := bare.position.x if bare.position.x > width - bare.end.x else width - bare.end.x
+		if free < 3.6:
+			_rng.randf()  # colour of the iron; the houses after this one stay as they are
+			return
+		at += right * ((free * 0.5 if bare.position.x == free else width - free * 0.5) - aside)
+		aside = (at - _front.left).dot(right)
+	_front.blocked.append(Rect2(aside - 1.75, ground - 1.6, 3.5, (floors - 1) * FLOOR + 1.6))
 	var iron := Color(0.05, 0.05, 0.055) if _rng.randf() < 0.7 else Color(0.2, 0.07, 0.05)
 	var near := _now.near
 	near.trim = CityMesh.Trim.STEEL
@@ -658,35 +764,39 @@ func _draw_yards() -> void:
 	PlanarMirror.lay(ground.instance(Surfaces.street(&"oldasphalt", Color(0.8, 0.8, 0.8)), self, "Yards"))
 
 
-## Screens around the crossing of Broadway and 5th Avenue.
-func _big_crossing() -> void:
-	const LED := Signage.Kind.LED
-	const LCD := Signage.Kind.LCD
-	const VINYL := Signage.Kind.VINYL
-	# middle of the screen, direction it faces, size, kind
-	for data: Array in [
-			[Vector3(50.2, 13.5, -17.5), Vector2(-1, 0), Vector2(10, 14), LED],
-			[Vector3(56.5, 12.0, -10.2), Vector2(0, 1), Vector2(9, 11), LED],
-			[Vector3(68.5, 15.0, -10.2), Vector2(0, 1), Vector2(11, 7), LCD],
-			[Vector3(50.2, 12.0, 17.0), Vector2(-1, 0), Vector2(9, 12), LED],
-			[Vector3(56.8, 14.0, 10.2), Vector2(0, -1), Vector2(10, 15), LED],
-			[Vector3(68.8, 11.0, 10.2), Vector2(0, -1), Vector2(9, 6), VINYL],
-			[Vector3(29.8, 11.0, 14.6), Vector2(1, 0), Vector2(7, 8), LCD],
-			[Vector3(25.5, 11.5, 10.2), Vector2(0, -1), Vector2(6.5, 8), LED],
-			[Vector3(29.8, 11.0, -16.0), Vector2(1, 0), Vector2(8, 9), VINYL],
-			[Vector3(26.9, 11.0, -10.2), Vector2(0, 1), Vector2(4.6, 9), LCD]]:
-		var out: Vector2 = data[1]
-		screens += 1
-		signs.add_screen(data[0] + _v3(out) * 0.28, out, data[2], data[3], screens - 1)
-
-
-## Old advertisements painted on bare walls.
-func _murals() -> void:
-	for data: Array in [[Vector3(24.24, 9.6, -21.0), Vector2(-1, 0), "GOTHAM\nCOFFEE\nSINCE 1924", 2.7], [Vector3(-53.06, 14.0, -22.0), Vector2(-1, 0), "ATLAS\nMOVING &\nSTORAGE", 2.6]]:
-		var label := _text(data[2], data[0], data[1], data[3], Color(0.92, 0.86, 0.7, 0.72))
-		label.shaded = true
-		label.line_spacing = -8.0
-		label.visibility_range_end = 280.0
+## Old advertisements on walls without windows that rise above the house next door and that the street can see.
+func _paint_walls() -> void:
+	var found: Array[Array] = []
+	for side in places.sides:
+		if side.bays > 0.0 or side.width < 6.0:
+			continue
+		var shades := places.in_front(side)
+		var best := Rect2()
+		var shape := Ads.Format.WALL_TALL
+		for format: Ads.Format in [Ads.Format.WALL_TALL, Ads.Format.WALL_WIDE]:
+			var area := places.bare_wall(side, shades, Ads.ASPECT[format])
+			if area.get_area() > best.get_area():
+				best = area
+				shape = format
+		if best.has_area():
+			var seen := places.seen_from_street(side, best, world.surfaces)
+			if seen > 0:
+				found.append([side, best, shape, best.get_area() * (1.0 + 0.1 * seen)])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[3] > b[3])
+	var free := {}  # paintings of each shape that no wall has yet
+	for wall: Array in found:
+		var side: SignPlaces.Facade = wall[0]
+		var at := side.at((wall[1] as Rect2).get_center())
+		if signs.murals.size() >= MURALS or signs.murals.any(func(other: Transform3D) -> bool: return other.origin.distance_to(at) < 35.0):
+			continue
+		var book := Ads.pages(wall[2])
+		if free.get(wall[2], []).is_empty():
+			free[wall[2]] = range(book.x, book.x + book.y)
+		var pages: Array = free[wall[2]]
+		var brick := side.color.get_luminance()
+		pages.sort_custom(func(a: int, b: int) -> bool: return Ads.contrast(a, brick) > Ads.contrast(b, brick))
+		signs.add_mural(side, wall[1], pages.pop_front())
+		places.place(side, wall[1], SignPlaces.What.PAINT)
 
 
 # --- Around the city --------------------------------------------------------

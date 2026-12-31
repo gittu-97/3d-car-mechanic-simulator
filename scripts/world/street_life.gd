@@ -156,7 +156,7 @@ func _subway(at: Vector2, along: Vector2, title: String) -> void:
 	_near.tinted(Color(0.02, 0.02, 0.022)).box(put.call(Vector3(0, 2.15, LONG * 0.5)), Vector3(WIDE, 0.42, 0.06), turn)
 	for back: float in [0.0, PI]:
 		var facing := turn * Basis(Vector3.UP, back)
-		_label("SUBWAY  %s" % title, base + turn * Vector3(0, 2.15, LONG * 0.5) + facing.z * 0.04, facing, minf(0.2, WIDE * 1.5 / (title.length() + 8.0)), Color.WHITE)
+		_label("SUBWAY  %s" % title, base + turn * Vector3(0, 2.15, LONG * 0.5) + facing.z * 0.04, facing, minf(0.2, (WIDE - 0.36) * 38.0 / Signage.print_font().get_string_size("SUBWAY  %s" % title, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x), Color.WHITE)
 	world.add_solid(Vector3(WIDE + 0.1, 1.2, LONG), base + Vector3(0, 0.6, 0), turn.get_euler().y)
 	for step: float in [-2.0, 0.0, 2.0]:
 		_take(at + along * step, 1.6)
@@ -211,6 +211,7 @@ func _scaffold(at: Vector2, along_x: bool) -> void:
 func _label(text: String, at: Vector3, facing: Basis, height: float, color: Color) -> void:
 	var label := Label3D.new()
 	label.text = text
+	label.font = Signage.print_font()
 	label.font_size = 48
 	label.pixel_size = height / 38.0
 	label.modulate = color

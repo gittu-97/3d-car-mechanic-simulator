@@ -113,6 +113,7 @@ func _post(at: Vector3, height: float, solid := true) -> void:
 func _label(text: String, at: Vector3, facing: Basis, height: float, color: Color) -> void:
 	var label := Label3D.new()
 	label.text = text
+	label.font = Signage.print_font()
 	label.font_size = 64
 	label.pixel_size = height / 64.0
 	label.modulate = color
