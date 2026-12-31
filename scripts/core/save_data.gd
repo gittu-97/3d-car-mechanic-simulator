@@ -35,6 +35,10 @@ const GAME := {
 	"inventory": [ITEM],
 	"held": NUMBER,
 	"storage": [ITEM],
+	"road": {
+		"seed": NUMBER, "active": FLAG, "best": NUMBER, "bed": NUMBER, "needs": {"*": NUMBER}, "taken": {"*": NUMBER}, "player": [NUMBER, 3],
+		"wrecks": {"*": {"s": NUMBER, "car": CAR}}, "cars": [{"car": NUMBER, "s": NUMBER, "at": [NUMBER, 7]}],
+	},
 	"climate": {"hours": NUMBER, "day": NUMBER, "weather": NUMBER, "wetness": NUMBER},
 }
 

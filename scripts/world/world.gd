@@ -13,6 +13,7 @@ const PAD_ROAD_X := 170.0
 const STATION_X := 90.0  ## plots on the north side of Broadway used by businesses
 const SHOP_X := -150.0
 const DEALER_X := -75.0
+const SPUR := Vector2(226.0, 398.0)  ## from the highway along the avenue's line to the desert tunnel
 const CURB := 5.65  ## distance of the sidewalk's middle from the middle of the road
 const ZEBRAS := [-112.0, -28.0, 128.0]  ## crossings without lights on Broadway
 
@@ -78,6 +79,7 @@ func _ready() -> void:
 		surfaces.stamp_rect(area.get_center(), area.size, SurfaceMap.Kind.CONCRETE)
 	for area in sidewalks:  # after the trees, so those stay where they always were
 		surfaces.stamp_rect(area.get_center(), area.size, SurfaceMap.Kind.CONCRETE)
+	_build_spur()
 	_build_lamps()
 	network = RoadNetwork.new()
 	for at in StreetPlan.junctions():
@@ -656,19 +658,35 @@ func _house_extras(b: MeshBuilder, at: Vector3, size: Vector3, facing: float, in
 			add_solid(Vector3(width, 0.95, 0.1), Vector3(x, 0.48, edge))
 
 
+## The way to the desert tunnel (Horizons), beyond the ring road.
+func _build_spur() -> void:
+	var road := MeshBuilder.new()
+	var paint := MeshBuilder.new()
+	var line := _line(Vector2(AVENUE_X, SPUR.x), Vector2(AVENUE_X, SPUR.y))
+	_road(road, paint, line, 9.0)
+	_stamp(line, 9.0, SurfaceMap.Kind.ASPHALT)
+	PlanarMirror.lay(road.instance(Surfaces.street(&"asphalt"), self, "DesertSpur"))
+	PlanarMirror.lay(paint.instance(_white, self, "DesertSpurMarkings"))
+
+
 func _build_trees() -> void:
 	var places: Array[Transform3D] = []
 	var shape := CylinderShape3D.new()
 	shape.radius = 0.22
 	shape.height = 3.0
 	var tries := 0
-	while places.size() < 430 and tries < 6000:
+	var skipped := 0
+	while places.size() + skipped < 430 and tries < 6000:
 		tries += 1
 		var p := Vector2(_rng.randf_range(-425, 425), _rng.randf_range(-425, 425))
 		if not surfaces.is_open_grass(p, 4):
 			continue
 		var grow := _rng.randf_range(0.8, 1.6)
 		places.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * grow), Vector3(p.x, -0.05, p.y)))
+		if absf(p.x - AVENUE_X) < 24.0 and p.y > SPUR.x - 4.0:  # the way to the tunnel stays free
+			places.pop_back()
+			skipped += 1
+			continue
 		var node := CollisionShape3D.new()
 		node.shape = shape
 		node.position = Vector3(p.x, 1.5, p.y)

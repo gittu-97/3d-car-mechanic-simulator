@@ -14,6 +14,8 @@ const NAMES := ["Clear", "Cloudy", "Rain", "Thunderstorm", "Fog"]
 ## cloud cover, rain, fog
 const LOOKS := [Vector3(0.36, 0, 0), Vector3(0.72, 0, 0), Vector3(0.94, 0.55, 0.12), Vector3(1.0, 1.0, 0.2), Vector3(0.62, 0, 1.0)]
 const CHANCES := [0.44, 0.27, 0.15, 0.05, 0.09]
+const DESERT_CHANCES := [0.6, 0.2, 0.05, 0.03, 0.12]  ## there the fog is a dust storm
+const DUST := Color(0.66, 0.5, 0.33)
 const CHANGE_SECONDS := 40.0
 const SOAK_SECONDS := 60.0
 const DRY_SECONDS := 220.0
@@ -26,6 +28,11 @@ static var rain := 0.0  ## 0..1, what falls right now anywhere outside
 var hours := 9.0
 var day := 1
 var weather := Weather.CLEAR
+var desert := false:  ## the camera is out on the desert road
+	set(value):
+		desert = value
+		if is_inside_tree():
+			_refresh()
 var automatic := true  ## weather changes by itself
 var clock_running := true
 var clouds := 0.36
@@ -328,7 +335,7 @@ func clock_text() -> String:
 
 
 func weather_name() -> String:
-	return NAMES[weather]
+	return "Dust storm" if desert and weather == Weather.FOG else NAMES[weather]
 
 
 ## Direction to the sun: rises in the east (+X), stands in the south at noon.
@@ -370,10 +377,11 @@ func skip_to(hour: float) -> void:
 
 func _draw_weather() -> Weather:
 	var roll := rng.randf()
-	for kind in CHANCES.size():
-		roll -= CHANCES[kind]
+	var chances := DESERT_CHANCES if desert else CHANCES
+	for kind in chances.size():
+		roll -= chances[kind]
 		if roll <= 0.0:
-			if kind == Weather.FOG and hours > 10.0 and hours < 21.0:
+			if kind == Weather.FOG and hours > 10.0 and hours < 21.0 and not desert:
 				return Weather.CLOUDY  # fog belongs to the night and the morning
 			return kind as Weather
 	return Weather.CLEAR
@@ -462,6 +470,12 @@ func _refresh() -> void:
 	night_rim = night_rim * lerpf(1.0, maxf(gloom, fog), fade)
 	horizon = (night_rim.srgb_to_linear() + Color(glow.x, glow.y, glow.z)).linear_to_srgb()
 	horizon = Color(minf(horizon.r, 1.0), minf(horizon.g, 1.0), minf(horizon.b, 1.0))
+	if desert and fog > 0.0:
+		var dust := DUST * lerpf(0.05, 1.0, daylight)
+		dust.a = 1.0
+		horizon = horizon.lerp(dust, fog)
+		night_top = night_top.lerp(dust, 0.95 * fog)
+		night_rim = night_rim.lerp(dust, fog)
 	_sky.set_shader_parameter("top_color", night_top)
 	_sky.set_shader_parameter("horizon_color", night_rim)
 	_sky.set_shader_parameter("sunlight", SUNLIGHT * clear)

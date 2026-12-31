@@ -239,6 +239,37 @@ func teleport(target: Transform3D) -> void:
 	reset_physics_interpolation()
 
 
+## Moves the car with the land under it: it keeps its speed and feels nothing.
+func move_by(way: Vector3) -> void:
+	global_position += way
+	_jack_rest.origin += way
+	reset_physics_interpolation()
+
+
+## Puts the car somewhere else as it is, also when it stands on the jack.
+func move_to(target: Transform3D) -> void:
+	var offset := rest_transform().affine_inverse() * global_transform
+	_jack_rest = target
+	global_transform = target * offset
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	_last_velocity = Vector3.ZERO
+	_ignore_impact_ticks = 3
+	reset_physics_interpolation()
+
+
+## Goes on driving at another place.
+func carry_over(target: Transform3D, speed: float) -> void:
+	global_transform = target
+	angular_velocity = Vector3.ZERO
+	linear_velocity = -target.basis.z * speed
+	_last_velocity = linear_velocity
+	_ignore_impact_ticks = 3
+	for wheel in wheels:
+		wheel.omega = speed / wheel.radius
+	reset_physics_interpolation()
+
+
 func to_dict() -> Dictionary:
 	return {"model": String(config.id), "paint": config.paint.to_html(), "upgrades": RepairJob.plain(upgrades),
 			"transform": SaveGame.pack_transform(rest_transform()), "jack": jack_corner, "condition": condition.to_dict()}

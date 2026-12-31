@@ -468,7 +468,7 @@ func _pour_needed(id: StringName) -> Array:
 
 
 func _is_container(item: InventoryItem, fluid_id: StringName) -> bool:
-	return item.kind == InventoryItem.Kind.FLUID and ItemCatalog.FLUIDS[item.id][2] == fluid_id
+	return item.kind == InventoryItem.Kind.FLUID and ItemCatalog.FLUIDS[item.id][2] == fluid_id and item.litres > 0.0
 
 
 func _pour(dt: float, id: StringName) -> float:
@@ -477,9 +477,15 @@ func _pour(dt: float, id: StringName) -> float:
 		return -1.0
 	var fluid := _vehicle.condition.fluid(id)
 	var right := id != &"engine_oil" or item.id == _vehicle.config.oil_grade
-	item.litres -= fluid.fill(minf(POUR_RATE[id] * dt, item.litres), 1.0 if right else WRONG_OIL_QUALITY)
+	var quality := ItemCatalog.WATER_QUALITY * (1.0 - 0.5 * item.damage / 100.0) if item.id == &"water" else (1.0 if right else WRONG_OIL_QUALITY)
+	item.litres -= fluid.fill(minf(POUR_RATE[id] * dt, item.litres), quality)
 	if item.litres < 0.005:
-		inventory.remove(item)
+		if item.id in ItemCatalog.REFILLABLE:
+			item.litres = 0.0
+			item.damage = 0.0
+			inventory.changed.emit()
+		else:
+			inventory.remove(item)
 		message.emit("The pump stopped: that was all your money" if item.is_borrowed() else "The container is empty")
 		return -1.0
 	if fluid.level >= fluid.capacity - 0.005:

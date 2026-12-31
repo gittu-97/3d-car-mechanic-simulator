@@ -98,6 +98,15 @@ func _ready() -> void:
 		await _career_shots()
 		get_tree().quit()
 		return
+	if "--horizons" in OS.get_cmdline_user_args():
+		if "--drive" in OS.get_cmdline_user_args():
+			await _horizon_drive(car)
+		elif "--people" in OS.get_cmdline_user_args():
+			await _horizon_people(car)
+		else:
+			await _horizon_shots(car)
+		get_tree().quit()
+		return
 	var rig: VehicleCameraRig = car.get_node("CameraRig")
 	await _shot("01_start")
 	car.teleport(Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(-30, 0.02, 2.2)))
@@ -971,3 +980,132 @@ func _control_shots() -> void:
 	await _tap_pad(JOY_BUTTON_DPAD_DOWN)
 	await _shot("86_shop")
 	await _tap_pad(JOY_BUTTON_B)
+
+
+## Times every frame of a fast drive, new land and places included.
+func _horizon_drive(car: Vehicle) -> void:
+	var road := main.horizons
+	main.world.climate.automatic = false
+	road._prepare(4711)
+	road.enter(null)
+	car.move_to(Transform3D(Basis.IDENTITY, road.at(20.0, 2.0, 0.05)))
+	road.release(car)
+	main.player.place(car.to_global(Vector3(-1.6, 0.1, 0)), car.global_position)
+	await get_tree().create_timer(0.5).timeout
+	main.player.enter_vehicle(car)
+	await get_tree().create_timer(2.5).timeout
+	print("driving %s, car at %.0f m, camera %s" % [main.player.state, road.along(car.global_position), get_viewport().get_camera_3d().get_path()])
+	var times := PackedFloat32Array()
+	var last := Time.get_ticks_usec()
+	var end := last + 40_000_000
+	var part := PackedFloat32Array()
+	var next := 0.0
+	car.parking_brake = false
+	car.carry_over(car.global_transform, 33.0)
+	get_tree().physics_frame.connect(func() -> void:
+		var s := road.along(car.global_position)
+		car.global_transform = Transform3D(Basis(Vector3.UP, road.map.heading(s)), Vector3(DesertMap.MIDDLE + road.map.road_x(s) + 2.0, car.global_position.y, car.global_position.z))
+		car.linear_velocity = -car.global_basis.z * 33.0 + Vector3.UP * minf(car.linear_velocity.y, 0.0)
+		car._last_velocity = car.linear_velocity)
+	while last < end:
+		var s := road.along(car.global_position)
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		times.append((now - last) / 1000.0)
+		part.append(times[-1])
+		road.needs.values[&"health"] = 100.0
+		if s > next:
+			part.sort()
+			print("  at %4.0f m: %.1f ms median, %.1f longest, %d draws, %d k triangles, script %.1f, places %s" % [s, part[part.size() / 2], part[-1], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, road.places.values().map(func(p: RoadPlace) -> String: return p.name)])
+			part.clear()
+			next = s + 100.0
+		if times[-1] > 45.0:
+			print("  %.0f ms at %.0f m, script %.1f ms, physics %.1f ms, %d chunks" % [times[-1], s, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, road.chunks.size()])
+		last = now
+	times.sort()
+	print("drive: %.2f ms median, %.2f ms 99 %%, %.2f ms longest, %d frames, %.0f m" % [times[times.size() / 2], times[int(times.size() * 0.99)], times[-1], times.size(), road.distance()])
+
+
+func _horizon_people(_car: Vehicle) -> void:
+	var road := main.horizons
+	var player := main.player
+	var climate := main.world.climate
+	climate.automatic = false
+	Settings.third_person = false
+	Settings.commit()
+	climate.clock_running = false
+	climate.set_hours(9.5)
+	road._prepare(4711)
+	road.enter(null)
+	road.go_to(130.0)
+	await get_tree().create_timer(0.5).timeout
+	var place := road.places[0]
+	for i in 2:
+		road.zombies[i].appear(place, Vector3(-2 + i * 1.7, 0, 12))
+		road.zombies[i].rotation.y = 3.3 + i * 0.5
+		road.zombies[i].set_physics_process(false)
+		road.zombies[i].model.move(2.0, 0.4)
+	player.place(place.to_global(Vector3(-1, 0.1, 15.5)), place.to_global(Vector3(-1, 1.2, 12)))
+	for id: StringName in ItemCatalog.SUPPLIES:
+		var item := InventoryItem.create(InventoryItem.Kind.SUPPLY, id)
+		player.inventory.add(item)
+		player.inventory.hold(item)
+		await get_tree().create_timer(0.35).timeout
+		await _shot("i_" + id)
+	for id: StringName in [&"water", &"fuel"]:
+		var item := InventoryItem.create(InventoryItem.Kind.FLUID, id)
+		player.inventory.add(item)
+		player.inventory.hold(item)
+		await get_tree().create_timer(0.35).timeout
+		await _shot("i_" + id)
+	await _look("s_zombie", place.to_global(Vector3(0.2, 1.6, 13.4)), place.to_global(Vector3(-1.4, 1.1, 12)))
+	climate.set_hours(23.8)
+	road.saucer.come(player.global_position + Vector3(6, 17, 3))
+	await get_tree().create_timer(3.0).timeout
+	await _look("s_saucer", player.global_position + Vector3(14, 1.7, 22), player.global_position + Vector3(0, 8, 0))
+	road.explode(place.to_global(Vector3(0, 0.2, 12)), 1.0, "")
+	await get_tree().create_timer(0.12).timeout
+	await _look("s_blast", place.to_global(Vector3(6, 2, 24)), place.to_global(Vector3(0, 1.5, 12)))
+
+
+func _horizon_shots(car: Vehicle) -> void:
+	var road := main.horizons
+	var climate := main.world.climate
+	climate.automatic = false
+	climate.clock_running = false
+	climate.set_weather(Climate.Weather.CLEAR, true)
+	climate.set_hours(10.0)
+	await _look("h00_city_tunnel", Vector3(34, 2.2, 372), Vector3(40, 3.0, 400))
+	await _look("h01_city_spur", Vector3(33, 3.0, 212), Vector3(40, 1.0, 300))
+	seed(5)
+	road._prepare(4711)
+	road.enter(null)
+	car.move_to(Transform3D(Basis(Vector3.UP, 0.0), road.at(30.0, 2.0, 0.05)))
+	road.release(car)
+	await get_tree().create_timer(1.0).timeout
+	await _look("h02_begin", road.at(52.0, -5.0, 1.8), road.at(10.0, 0.0, 2.0))
+	await _look("h03_out", road.at(20.0, 0.0, 2.4), road.at(140.0, 0.0, 1.0))
+	var seen := {}
+	for i in 90:
+		var spot := road.map.place(i)
+		if seen.has(spot.kind):
+			continue
+		seen[spot.kind] = true
+		road.go_to(spot.s)
+		main.player.place(road.at(spot.s - 6.0, 0.0, 0.2), road.at(spot.s + 30.0, 0.0, 1.0))
+		await get_tree().create_timer(0.5).timeout
+		var place: RoadPlace = road.places[i]
+		var back := 26.0 if spot.kind in [&"radio", &"water", &"motel", &"fuel", &"mines"] else 17.0
+		await _look("p_%s" % spot.kind, place.to_global(Vector3(back * 0.5, 2.6, back)), place.to_global(Vector3(0, 1.6 if spot.kind != &"radio" else 12.0, 0)))
+		if spot.kind in [&"home", &"motel", &"diner", &"garage"]:
+			await _look("p_%s_in" % spot.kind, place.to_global(Vector3(-0.6, 1.7, 2.6) if spot.kind != &"motel" else Vector3(-7.6, 1.7, 2.7)), place.to_global(Vector3(1.4, 0.8, -3.0) if spot.kind != &"motel" else Vector3(-5.0, 0.8, -3)))
+	road.go_to(5200.0)
+	main.player.place(road.at(5200.0, 0.0, 0.2), road.at(5300.0, 0.0, 1.0))
+	await get_tree().create_timer(0.5).timeout
+	for data: Array in [["noon", 13.0, 0], ["dusk", 19.6, 0], ["night", 23.5, 0], ["dust", 14.0, 4], ["rain", 12.0, 2]]:
+		climate.set_weather(data[2], true)
+		climate.set_hours(data[1])
+		await _look("w_%s" % data[0], road.at(5200.0, 1.0, 1.7), road.at(5290.0, 4.0, 3.0))
+	climate.set_weather(Climate.Weather.CLEAR, true)
+	climate.set_hours(9.0)
+	await _look("w_side", road.at(5200.0, 40.0, 9.0), road.at(5260.0, 0.0, 2.0))

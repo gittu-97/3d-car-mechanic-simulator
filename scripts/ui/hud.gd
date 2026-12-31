@@ -11,6 +11,11 @@ var _help: Label
 var jobs: JobManager
 var career: Career
 var climate: Climate
+var horizons: Horizons
+var _road := VBoxContainer.new()
+var _far: Label
+var _bars := {}  ## need -> ProgressBar
+var _hurt := ColorRect.new()
 var _clock: Label
 var _money: Label
 var _hands: Label
@@ -57,6 +62,7 @@ func _ready() -> void:
 	_clock.offset_left = 24
 	_clock.offset_top = 16
 	_clock.grow_vertical = Control.GROW_DIRECTION_END
+	_build_road(root)
 	_progress = ProgressBar.new()
 	_progress.show_percentage = false
 	_progress.max_value = 1.0
@@ -82,6 +88,53 @@ func _ready() -> void:
 	GameInput.device_changed.connect(_refresh_help)
 	GameInput.bindings_changed.connect(_refresh_help)
 	_on_vehicle_changed(null)
+
+
+## Distance and needs, shown only on the desert road.
+func _build_road(root: Control) -> void:
+	_hurt.color = Color(0.7, 0.05, 0.02, 0.0)
+	_hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_hurt)
+	_road.position = Vector2(24, 100)
+	_road.add_theme_constant_override("separation", 3)
+	_road.visible = false
+	root.add_child(_road)
+	_far = _label(_road, Control.PRESET_TOP_LEFT, 18, HORIZONTAL_ALIGNMENT_LEFT)
+	for id: StringName in [&"health", &"hunger", &"thirst", &"energy", &"bladder"]:
+		var row := HBoxContainer.new()
+		_road.add_child(row)
+		var word := _label(row, Control.PRESET_TOP_LEFT, 15, HORIZONTAL_ALIGNMENT_LEFT)
+		word.text = RoadNeeds.NAMES[id]
+		word.custom_minimum_size.x = 62
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(120, 9)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		for data: Array in [["background", Color(0, 0, 0, 0.55)], ["fill", Color(0.85, 0.85, 0.8)]]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = data[1]
+			style.set_corner_radius_all(3)
+			bar.add_theme_stylebox_override(data[0], style)
+		row.add_child(bar)
+		_bars[id] = bar
+
+
+func _show_road(dt: float) -> void:
+	_road.visible = horizons != null and horizons.active
+	_hurt.color.a = maxf(0.0, _hurt.color.a - 0.5 * dt)
+	if not _road.visible:
+		return
+	_far.text = "%.1f km from the city" % (horizons.distance() / 1000.0)
+	for id: StringName in _bars:
+		var bar: ProgressBar = _bars[id]
+		bar.value = horizons.needs.values[id]
+		var bad: bool = bar.value > 80.0 if id == &"bladder" else bar.value < 25.0
+		(bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.95, 0.32, 0.18) if bad else Color(0.85, 0.85, 0.8)
+
+
+func flash_hurt(amount: float) -> void:
+	_hurt.color.a = clampf(0.15 + amount * 0.012, 0.0, 0.6)
 
 
 func _label(parent: Control, preset: Control.LayoutPreset, size_px: int, align: HorizontalAlignment) -> Label:
@@ -118,7 +171,7 @@ func _refresh_help() -> void:
 		[[["move_forward", "move_left", "move_back", "move_right"], "walk"], ["sprint", "sprint"], ["jump", "jump"], ["crouch", "crouch"],
 			["interact", "interact / hold to work"], ["use_vehicle", "enter car"]],
 		[["inventory", "inventory"], ["inspect", "inspect car"], ["career", "career"], ["perspective", "first / third person"],
-			[["item_previous", "item_next"], "switch item"], ["pause", "menu"]]]
+			[["item_previous", "item_next"], "switch item"], ["use_item", "use item"]] + ([["relieve", "relieve yourself"]] if horizons and horizons.active else []) + [ ["pause", "menu"]]]
 	if player.vehicle:
 		var gears := [["gear_up", "drive/reverse"]]
 		if Settings.manual_transmission:
@@ -143,6 +196,7 @@ func _process(dt: float) -> void:
 	if climate:
 		_clock.text = "Day %d   %s\n%s%s" % [climate.day, climate.clock_text(), climate.weather_name(),
 				"" if SurfaceMap.wetness < 0.25 else "   Wet roads"]
+	_show_road(dt)
 	_money.text = Wallet.money(player.wallet.balance)
 	if player.wallet.debt > 0:
 		_money.text += "\nOn your tab: %s" % Wallet.money(player.wallet.debt)

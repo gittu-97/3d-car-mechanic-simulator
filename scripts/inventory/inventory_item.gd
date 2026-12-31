@@ -2,14 +2,14 @@ class_name InventoryItem
 extends RefCounted
 ## One thing the player carries. Parts remember their wear, so used ones can be refitted.
 
-enum Kind { TOOL, PART, FLUID, CONSUMABLE }
+enum Kind { TOOL, PART, FLUID, CONSUMABLE, SUPPLY }
 
 var kind: Kind
 var id: StringName
-var litres := 0.0  ## fluids only
+var litres := 0.0  ## fluids; rounds in a box of ammunition
 var charge := 1.0  ## batteries only
 var wear := 0.0  ## parts only
-var damage := 0.0
+var damage := 0.0  ## of water: how much of it is something else
 var fault := &""
 
 
@@ -19,6 +19,8 @@ static func create(p_kind: Kind, p_id: StringName) -> InventoryItem:
 	item.id = ServiceCatalog.item_id(p_id) if p_kind == Kind.PART else p_id
 	if p_kind == Kind.FLUID:
 		item.litres = ItemCatalog.FLUIDS[p_id][1]
+	elif p_id == ItemCatalog.AMMO:
+		item.litres = ItemCatalog.ROUNDS
 	return item
 
 
@@ -38,6 +40,8 @@ static func exists(p_kind: Kind, p_id: StringName) -> bool:
 			return ComponentCatalog.PARTS.has(p_id)
 		Kind.FLUID:
 			return ItemCatalog.FLUIDS.has(p_id)
+		Kind.SUPPLY:
+			return ItemCatalog.SUPPLIES.has(p_id)
 	return ItemCatalog.CONSUMABLES.has(p_id)
 
 
@@ -49,6 +53,8 @@ static func name_of(p_kind: Kind, p_id: StringName) -> String:
 			return "Tire" if String(p_id).begins_with("tire_") else ComponentCatalog.PARTS[p_id][0]
 		Kind.FLUID:
 			return ItemCatalog.FLUIDS[p_id][0]
+		Kind.SUPPLY:
+			return ItemCatalog.SUPPLIES[p_id][0]
 	return ItemCatalog.CONSUMABLES[p_id]
 
 
@@ -75,7 +81,11 @@ func health() -> float:
 func label() -> String:
 	var text := name_of(kind, id)
 	if kind == Kind.FLUID and not is_borrowed():
-		text += " (%.1f L)" % litres
+		text += " (%.1f L)" % litres if litres >= 0.05 or id not in ItemCatalog.REFILLABLE else " (empty)"
+		if damage > 0.0:
+			text += ", fouled"
+	elif id == ItemCatalog.AMMO:
+		text += " (%d rounds)" % roundi(litres)
 	elif kind == Kind.PART:
 		if fault != &"":
 			text += " (%s)" % fault
@@ -99,6 +109,8 @@ static func from_dict(data: Dictionary) -> InventoryItem:
 	var item := create(p_kind as Kind, p_id)
 	if p_kind == Kind.FLUID:
 		item.litres = clampf(data.get("litres", 0.0), 0.0, ItemCatalog.FLUIDS[p_id][1])
+	elif p_id == ItemCatalog.AMMO:
+		item.litres = clampf(data.get("litres", 0.0), 1.0, ItemCatalog.ROUNDS)
 	item.charge = clampf(data.get("charge", 1.0), 0.0, 1.0)
 	item.wear = clampf(data.get("wear", 0.0), 0.0, 100.0)
 	item.damage = clampf(data.get("damage", 0.0), 0.0, 100.0)

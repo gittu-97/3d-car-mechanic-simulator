@@ -246,6 +246,21 @@ func leave() -> void:
 		door.set_open(false)
 
 
+## Out of the seat at once, wherever the car is; for somebody who lost consciousness.
+func throw_out() -> void:
+	var car := player.vehicle
+	_moving = &""
+	_finish(false)
+	if car:
+		car.set_driver(null)
+		car.model.driver_door.set_open(false)
+	player.vehicle = null
+	player.shape.disabled = false
+	player.state = Player.State.ON_FOOT
+	player.camera.make_current()
+	player.vehicle_changed.emit(null)
+
+
 func _start_moving(way: StringName, state: StringName, car: Vehicle) -> void:
 	_seen.clear()
 	_moving = way

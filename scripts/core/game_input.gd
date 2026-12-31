@@ -25,6 +25,8 @@ const ACTIONS := {
 	"interact": [Context.FOOT, "Interact, hold to work", KEY_E, "button:2"],
 	"item_previous": [Context.FOOT, "Previous item", "mouse:4", "button:9"],
 	"item_next": [Context.FOOT, "Next item", "mouse:5", "button:10"],
+	"use_item": [Context.FOOT, "Use, eat, hit or shoot", "mouse:1", "axis:4+"],
+	"relieve": [Context.FOOT, "Relieve yourself", KEY_B, "button:13"],
 	"inventory": [Context.FOOT, "Inventory", KEY_TAB, "button:4"],
 	"inspect": [Context.FOOT, "Inspect the car", KEY_I, "button:11"],
 	"career": [Context.FOOT, "Career", KEY_P, "button:12"],

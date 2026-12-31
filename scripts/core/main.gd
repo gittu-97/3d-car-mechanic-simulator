@@ -27,6 +27,7 @@ var dealer_screen: DealerScreen
 var upgrade_screen: UpgradeScreen
 var career_screen: CareerScreen
 var jobs: JobManager
+var horizons: Horizons  ## the desert road
 var _coin: AudioStreamPlayer
 var _driven_km := 0.0  ## not yet reported to the career
 var _top_speed := 0.0
@@ -82,7 +83,7 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
 	pause_menu.tow_requested.connect(tow_home)
-	pause_menu.tow_price = func() -> String: return Wallet.money(PriceList.tow(_car_in_trouble().condition))
+	pause_menu.tow_price = func() -> String: return Wallet.money(tow_price())
 	pause_menu.restart_requested.connect(start_over)
 	pause_menu.quit_requested.connect(quit)
 	jobs = JobManager.new()
@@ -93,6 +94,13 @@ func _ready() -> void:
 	hud.jobs = jobs
 	hud.career = career
 	hud.climate = world.climate
+	horizons = Horizons.new()
+	horizons.name = "Horizons"
+	horizons.main = self
+	add_child(horizons)
+	hud.horizons = horizons
+	horizons.arrived.connect(hud._refresh_help)
+	horizons.left.connect(hud._refresh_help)
 	world.garage.rest_prompt = func() -> String: return "rest until %02d:00" % _rest_hour()
 	world.garage.rested.connect(_rest)
 	inventory_screen = InventoryScreen.new()
@@ -132,7 +140,8 @@ func _ready() -> void:
 		if vehicle == null:
 			save()
 		elif vehicle in market.cars:
-			car = vehicle)
+			car = vehicle
+		horizons._on_vehicle(vehicle))
 	load_state(SaveGame.read())
 	if SaveGame.notice != "":
 		player.notify(SaveGame.notice)
@@ -210,6 +219,7 @@ func _adopt(vehicle: Vehicle) -> void:
 	vehicle.condition.problem_started.connect(func(_id: StringName, text: String) -> void:
 		if player.vehicle == vehicle:
 			player.notify(text))
+	vehicle.impact.connect(func(delta_v: float) -> void: horizons.crashed(delta_v, vehicle))
 	vehicle.engine.start_failed.connect(_on_start_failed.bind(vehicle))
 	vehicle.service.part_fitted.connect(func(id: StringName) -> void:
 		career.count(&"parts_fitted")
@@ -275,6 +285,7 @@ func save() -> void:
 		"held": player.inventory.items.find(player.inventory.held),
 		"storage": storage.to_array(),
 		"climate": world.climate.to_dict(),
+		"road": horizons.to_dict(),
 	})
 
 
@@ -289,6 +300,7 @@ func load_state(data: Dictionary) -> void:
 		career.from_dict(data["career"])
 	else:  # saved before careers existed
 		career.start_from_jobs(int(data.get("jobs", {}).get("finished", 0)))
+	horizons.reset()
 	_load_cars(model, car_data, data.get("cars", []))
 	market.from_dict(data.get("market", {}))
 	world.climate.from_dict(data.get("climate", {}))
@@ -307,6 +319,9 @@ func load_state(data: Dictionary) -> void:
 	var feet: Array = data.get("player", [])
 	if feet.size() == 3 and SaveGame.is_in_town(Vector3(feet[0], feet[1], feet[2])):
 		player.place(Vector3(feet[0], feet[1], feet[2]), car.global_position + Vector3.UP)
+	var order: Array[Vehicle] = [car]
+	order.append_array(market.cars.filter(func(vehicle: Vehicle) -> bool: return vehicle != car))
+	horizons.from_dict(data.get("road", {}), order)
 
 
 func _load_cars(model: StringName, car_data: Dictionary, others: Array) -> void:
@@ -337,6 +352,12 @@ func _car_in_trouble() -> Vehicle:
 func tow_home(vehicle: Vehicle = null, for_free := false) -> void:
 	if vehicle == null:
 		vehicle = _car_in_trouble()
+	if horizons.busy:
+		return
+	if horizons.active:
+		horizons.travel(_tow_from_desert.bind(vehicle, for_free))
+		return
+	horizons.release(vehicle)
 	var spot := world.garage.free_spot(vehicle, vehicle not in market.cars)
 	if player.vehicle == null and player.global_position.distance_to(spot.origin) < 4.5:
 		player.notify("Step aside first, the car would be dropped on you")
@@ -345,6 +366,32 @@ func tow_home(vehicle: Vehicle = null, for_free := false) -> void:
 	vehicle.engine.stop()
 	vehicle.teleport(spot)
 	vehicle.condition.emergency_service()
+	if not for_free:
+		career.count(&"tows")
+	player.notify("Towed home for %s. The car was patched up just enough to drive" % Wallet.money(bill))
+	save()
+
+
+func tow_price() -> int:
+	return PriceList.tow(_car_in_trouble().condition) + horizons.tow_price()
+
+
+## The truck takes the player along. What they do not own is left behind.
+func _tow_from_desert(vehicle: Vehicle, for_free: bool) -> void:
+	var extra := 0 if for_free else horizons.tow_price()
+	if player.state != Player.State.ON_FOOT:
+		player.vehicle_actions.throw_out()
+	if vehicle not in market.cars:
+		vehicle = car
+	horizons._close(null)
+	horizons.release(vehicle)
+	horizons.left.emit()
+	var spot := world.garage.free_spot(vehicle, false)
+	var bill := 0 if for_free else player.wallet.charge(PriceList.tow(vehicle.condition) + extra, "Tow from the desert road", PriceList.TOW_DEBT_LIMIT + extra)
+	vehicle.engine.stop()
+	vehicle.teleport(spot)
+	vehicle.condition.emergency_service()
+	player.place(world.garage.player_spot(), spot.origin + Vector3.UP)
 	if not for_free:
 		career.count(&"tows")
 	player.notify("Towed home for %s. The car was patched up just enough to drive" % Wallet.money(bill))
@@ -368,7 +415,7 @@ func _physics_process(dt: float) -> void:
 			career.drove(_driven_km, _top_speed)
 			_driven_km = 0.0
 			_top_speed = 0.0
-	if player.state == Player.State.ON_FOOT and player.global_position.y < -10.0:
+	if player.state == Player.State.ON_FOOT and player.global_position.y < -10.0 and not horizons.active:
 		player.place(world.garage.player_spot(), car.global_position)
 	for vehicle: Vehicle in get_tree().get_nodes_in_group(&"vehicles"):
 		if vehicle.global_position.y < -10.0:

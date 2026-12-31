@@ -13,6 +13,7 @@ uniform float depth = 1.0;
 uniform float outside = 1.0;  // 0 under a roof: stays dry, no light of the sky
 uniform float polish = 0.0;  // how much a dry floor mirrors
 uniform float puddles = 1.0;
+uniform float along = 0.0;  // how far the land was moved along z
 
 global uniform float wetness;
 global uniform float film_roughness;  // of the wet ground between the puddles
@@ -43,7 +44,7 @@ vec2 rings(vec2 p, float time) {
 }
 
 void vertex() {
-	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - vec3(0.0, 0.0, along);
 	facing = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 

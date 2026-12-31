@@ -19,7 +19,11 @@ const TOOLS := {
 }
 const FLUIDS := {
 	&"oil_10w40": 28, &"oil_5w30": 36, &"coolant": 14, &"brake_fluid": 9, &"transmission_fluid": 24,
-	&"washer_fluid": 5, &"fuel": 22,
+	&"washer_fluid": 5, &"fuel": 22, &"water": 6,
+}
+const SUPPLIES := {
+	&"water_bottle": 2, &"soda": 2, &"energy_drink": 4, &"milk": 3, &"beans": 3, &"tomatoes": 3, &"sardines": 4, &"medkit": 30,
+	&"flashlight": 15, &"baseball_bat": 25, &"crowbar": 18, &"ammo": 24, &"pistol": 240,
 }
 const CONSUMABLES := {&"sealant": 12, &"wiring": 14, &"filler": 18, &"tire_plug": 8, &"gasket_set": 45}
 
@@ -46,6 +50,8 @@ static func buy(kind: InventoryItem.Kind, id: StringName) -> int:
 			return part(id)
 		InventoryItem.Kind.FLUID:
 			return FLUIDS[id] * 100
+		InventoryItem.Kind.SUPPLY:
+			return SUPPLIES[id] * 100
 	return CONSUMABLES[id] * 100
 
 

@@ -25,5 +25,9 @@ const ACHIEVEMENTS := {
 	&"collector": ["Collector", "Have owned every model", &"models_owned", 4, 400],
 	&"upgrade_1": ["First upgrade", "Fit an upgrade", &"upgrades", 1, 50],
 	&"tuner": ["No stone unturned", "Bring every upgrade on one car to stage 3", &"full_upgrades", 7, 400],
+	&"road_10": ["Beyond the horizon", "Get 10 km out on the desert road", &"road_km", 10, 150],
+	&"road_50": ["Where is everybody?", "Get 50 km out on the desert road", &"road_km", 50, 500],
+	&"wreck": ["Finders keepers", "Get a wreck on the desert road going", &"wrecks", 1, 200],
+	&"saucer": ["We are not alone", "Bring down a flying saucer", &"saucers", 1, 400],
 	&"mint": ["Like new", "Bring one of your cars to 97 % overall", &"best_condition", 97, 200],
 }

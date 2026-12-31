@@ -73,6 +73,8 @@ static func nature(at: Vector3) -> float:
 
 func wanted(at: Vector3, sheltered: bool) -> Dictionary[StringName, float]:
 	var climate := world.climate
+	if climate.desert:
+		return _of_the_desert(sheltered)
 	var green := nature(at)
 	var night := climate.darkness
 	var closed := 0.3 if sheltered else 1.0
@@ -84,6 +86,16 @@ func wanted(at: Vector3, sheltered: bool) -> Dictionary[StringName, float]:
 	}
 
 
+## Nothing but wind out there.
+func _of_the_desert(sheltered: bool) -> Dictionary[StringName, float]:
+	var climate := world.climate
+	return {
+		&"hum": 0.0,
+		&"wind": (0.09 + 0.3 * climate.fog + 0.25 * maxf(climate.clouds - 0.7, 0.0)) * (0.4 if sheltered else 1.0),
+		&"crickets": 0.03 * smoothstep(0.7, 1.0, climate.darkness),
+	}
+
+
 func _process(dt: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
@@ -91,7 +103,7 @@ func _process(dt: float) -> void:
 	_until_check -= dt
 	if _until_check <= 0.0:
 		_until_check = 0.25
-		levels = wanted(camera.global_position, world.garage.is_inside(camera.global_position) and not world.garage.door_open)
+		levels = wanted(camera.global_position, world.garage.is_inside(camera.global_position) and not world.garage.door_open or world.climate.desert and world.climate.is_sheltered(camera.global_position))
 	for key in _players:
 		var player := _players[key]
 		player.volume_linear = lerpf(player.volume_linear, levels[key], 1.0 - exp(-1.5 * dt))
@@ -101,7 +113,7 @@ func _process(dt: float) -> void:
 	if _next_bird <= 0.0:
 		_next_bird = _rng.randf_range(1.5, 6.0)
 		var green := nature(camera.global_position)
-		if world.climate.darkness < 0.35 and Climate.rain < 0.1 and _rng.randf() < green + 0.12:
+		if not world.climate.desert and world.climate.darkness < 0.35 and Climate.rain < 0.1 and _rng.randf() < green + 0.12:
 			_bird.stream = SoundBank.bird(_rng.randi() % SoundBank.BIRDS)
 			_bird.pitch_scale = _rng.randf_range(0.9, 1.12)
 			_bird.volume_linear = _rng.randf_range(0.12, 0.3)

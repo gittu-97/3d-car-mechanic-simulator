@@ -11,6 +11,7 @@ const SKIN := ["_head", "skin", "hand"]  ## in the names of materials
 const SCALE := {
 	&"asphalt": 2.1, &"oldasphalt": 3.0, &"concrete": 3.0, &"pavement": 1.8, &"garagefloor": 2.6, &"gravel": 2.0, &"grass": 1.9, &"soil": 2.1, &"plaster": 2.4,
 	&"block": 1.6, &"wood": 1.0, &"metal": 1.0, &"shutter": 2.0, &"sheet": 2.0, &"leather": 0.35, &"fabric": 0.3, &"rubber": 0.5, &"bark": 1.3, &"rooftiles": 2.5, &"flakes": 0.2, &"ribs": 0.04,
+	&"sand": 2.0, &"mesa": 26.0,
 }
 
 static var _noise: NoiseTexture2D

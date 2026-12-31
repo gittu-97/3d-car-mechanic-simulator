@@ -12,7 +12,23 @@ static func create(item: InventoryItem) -> Node3D:
 			return _part(item.id)
 		InventoryItem.Kind.FLUID:
 			return _container(item.id)
+		InventoryItem.Kind.SUPPLY:
+			return _supply(item.id)
 	return _box(InventoryItem.name_of(item.kind, item.id), Color(0.75, 0.55, 0.15), Vector3(0.1, 0.07, 0.07))
+
+
+## The space a new model takes up, in its own coordinates.
+static func bounds(model: Node3D) -> AABB:
+	var whole := AABB()
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var place := Transform3D.IDENTITY
+		var node: Node3D = mesh
+		while node != model:
+			place = node.transform * place
+			node = node.get_parent()
+		var box := place * mesh.get_aabb()
+		whole = box if whole.size == Vector3.ZERO else whole.merge(box)
+	return whole
 
 
 static func _steel() -> StandardMaterial3D:
@@ -146,7 +162,47 @@ static func _part(id: StringName) -> Node3D:
 	return root
 
 
+static func _supply(id: StringName) -> Node3D:
+	match id:
+		&"baseball_bat":
+			return _model(id, 0.12)
+		&"crowbar":
+			return _model(id, 0.1)
+		&"pistol":
+			var gun := Node3D.new()
+			Props.lay(gun, id, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, -0.06, -0.06)))
+			return gun
+	var root := Node3D.new()
+	var form: StringName = ItemCatalog.SUPPLIES[id][1]
+	if form != &"":
+		var size := 0.6 if id == &"medkit" or id == ItemCatalog.AMMO else 1.0
+		var tall := Props.mesh(form).get_aabb().size.y * size
+		Props.put(root, form, Vector3(0, -tall * 0.5, -0.04), PI if id == &"flashlight" else 0.0, size)
+		return root
+	var body := MeshBuilder.new()
+	if id == &"water_bottle":
+		body.lathe(PackedVector2Array([Vector2(0, -0.1), Vector2(0.031, -0.1), Vector2(0.033, -0.09), Vector2(0.031, -0.02), Vector2(0.033, 0.045), Vector2(0.013, 0.085), Vector2(0.013, 0.1)]), Vector3(0, 0, -0.04), Vector3.UP, 20)
+		body.instance(MeshBuilder.material(Color(0.62, 0.8, 0.9, 0.55), 0.08), root)
+		var cap := MeshBuilder.new()
+		cap.cylinder(Vector3(0, 0.106, -0.04), Vector3.UP, 0.015, 0.018, 16)
+		cap.lathe(PackedVector2Array([Vector2(0.0335, -0.045), Vector2(0.0335, 0.02)]), Vector3(0, 0, -0.04), Vector3.UP, 20)
+		cap.instance(MeshBuilder.material(Color(0.1, 0.3, 0.65), 0.45), root)
+		return root
+	var paint := Color(0.62, 0.07, 0.06) if id == &"soda" else Color(0.08, 0.32, 0.16)
+	body.lathe(PackedVector2Array([Vector2(0.027, -0.06), Vector2(0.033, -0.052), Vector2(0.033, 0.046), Vector2(0.027, 0.058)]), Vector3(0, 0, -0.04), Vector3.UP, 24)
+	body.instance(MeshBuilder.material(paint, 0.32, 0.55), root)
+	var lids := MeshBuilder.new()
+	for y: float in [-0.058, 0.057]:
+		lids.cylinder(Vector3(0, y, -0.04), Vector3.UP, 0.0265, 0.004, 24)
+	lids.instance(_steel(), root)
+	return root
+
+
 static func _container(id: StringName) -> Node3D:
+	if id == &"water":
+		var jug := Node3D.new()
+		Props.put(jug, &"water_jug", Vector3(0, -0.36, 0.0), PI * 0.5, 1.4)
+		return jug
 	if id == ItemCatalog.NOZZLE:
 		return _nozzle()
 	if id == &"fuel":

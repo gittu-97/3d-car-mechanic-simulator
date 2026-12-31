@@ -2,7 +2,7 @@ class_name ShopScreen
 extends GameScreen
 ## Counter of the parts shop: buy new and used goods, sell what is carried.
 
-const TABS := ["Tools", "Parts", "Fluids", "Supplies"]
+const TABS := ["Tools", "Parts", "Fluids", "Supplies", "Road trip"]
 
 var tab := 1
 var _inventory: Inventory
@@ -68,6 +68,10 @@ func _refresh() -> void:
 		3:
 			for id: StringName in PriceList.CONSUMABLES:
 				_offer(InventoryItem.Kind.CONSUMABLE, id)
+		4:
+			for id: StringName in PriceList.SUPPLIES:
+				if id not in [&"pistol", ItemCatalog.AMMO]:  # those are only found on the road
+					_offer(InventoryItem.Kind.SUPPLY, id)
 	_clear(_own)
 	for item in _inventory.items:
 		if not PriceList.can_sell(item):

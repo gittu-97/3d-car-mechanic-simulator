@@ -136,6 +136,16 @@ func sell(car: Vehicle) -> bool:
 
 # --- Cars in the world ------------------------------------------------------
 
+## Takes over a car that was found. Returns false when there is no room for another one.
+func claim(car: Vehicle) -> bool:
+	if cars.size() >= MAX_CARS:
+		return false
+	cars.append(car)
+	_career.collect(&"models_owned", car.config.id)
+	changed.emit()
+	return true
+
+
 func deliver(config: VehicleConfig, at: Transform3D) -> Vehicle:
 	var car := CarCatalog.spawn(config)
 	car.transform = at

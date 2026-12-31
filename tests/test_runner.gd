@@ -5190,3 +5190,234 @@ func _store_bindings() -> void:
 	Settings.path = own
 	Settings.persist = false
 	GameInput.reset()
+
+
+# --- The desert road --------------------------------------------------------
+
+## Behind the black screen everything has been moved.
+func _travelled() -> void:
+	await until(func() -> bool: return main.horizons.busy, 1.0)
+	await until(func() -> bool: return not main.horizons.busy, 8.0)
+	await seconds(0.3)
+
+
+func _place_of(kind: StringName, from := 0) -> DesertMap.Place:
+	for i in range(from, from + 200):
+		if main.horizons.map.place(i).kind == kind:
+			return main.horizons.map.place(i)
+	return null
+
+
+func _visit(kind: StringName, from := 0) -> RoadPlace:
+	var spot := _place_of(kind, from)
+	main.horizons.go_to(spot.s)
+	player.place(main.horizons.at(spot.s, spot.side * 7.0, 0.2), main.horizons.at(spot.s, spot.side * 20.0, 1.5))
+	await seconds(0.5)
+	return main.horizons.places.get(spot.index)
+
+
+func suite_road_trip() -> void:
+	var road := main.horizons
+	check(not road.active and not road.visible, "the desert is not there while one is in the city")
+	var space := car.get_world_3d().direct_space_state
+	var probe := BoxShape3D.new()
+	probe.size = Vector3(6, 1.5, 4)
+	var blocked := 0
+	for z in range(214, 402, 3):
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = probe
+		query.transform.origin = Vector3(World.AVENUE_X, 1.3, z)
+		query.collision_mask = Layers.WORLD
+		blocked += int(not space.intersect_shape(query, 1).is_empty())
+	check(blocked == 0, "the way to the tunnel is clear (%d)" % blocked)
+	await drive_from(Vector3(World.AVENUE_X - 1.9, 0.02, 340), PI)
+	car.gearbox.select(1)
+	key(KEY_W, true)
+	var entered := await until(func() -> bool: return road.active, 20.0)
+	key(KEY_W, false)
+	await _travelled()
+	check(entered > 0.0 and road.active, "one drives through the tunnel")
+	check(player.state == Player.State.DRIVING and player.vehicle == car and car.engine.is_running(), "and goes on driving")
+	check(absf(road.along(car.global_position) - 15.0) < 25.0 and car.global_position.x > 3900, "at the beginning of the road (%.0f m)" % road.distance())
+	check(not main.world.garage.is_visible_in_tree() and not main.traffic.can_process(), "the city sleeps")
+	check(road.chunks.size() >= 6 and road.places.has(0), "%d pieces of land, %d places" % [road.chunks.size(), road.places.size()])
+	# Along the road, over the place where the land is moved
+	car.carry_over(Transform3D(Basis(Vector3.UP, road.map.heading(3300.0)), road.at(3300.0, 1.9, 0.1)), 20.0)
+	road.go_to(3300.0)
+	car = main.car
+	car.carry_over(Transform3D(Basis(Vector3.UP, road.map.heading(3300.0)), road.at(3300.0, 1.9, 0.1)), 20.0)
+	var steps := 0
+	var worst := 0.0
+	var was := road.along(car.global_position)
+	for i in 1200:
+		var s := road.along(car.global_position)
+		var goal := road.map.road_x(s + 18.0) + 1.9 + DesertMap.MIDDLE
+		car.steer = clampf(((car.global_position.x - goal) / 18.0 - (-car.rotation.y * -1.0)) * 2.0, -1.0, 1.0)
+		car.linear_velocity = -car.global_basis.z * 22.0 + Vector3.UP * car.linear_velocity.y
+		car.global_basis = Basis(Vector3.UP, road.map.heading(s))
+		car.global_position.x = road.map.road_x(s) + DesertMap.MIDDLE + 1.9
+		await get_tree().physics_frame
+		var now := road.along(car.global_position)
+		worst = maxf(worst, absf(now - was))
+		was = now
+		steps += int(road.surface.shift > 0.0)
+	check(steps > 0 and worst < 1.0, "the land moves back under the car without a jump (%.2f m)" % worst)
+	check(absf(car.global_position.z) < 3700.0 and road.along(car.global_position) > 3450.0, "now at %.0f m, z %.0f" % [road.distance(), car.global_position.z])
+	check(road.surface.kind_at(road.at(3600.0)) == SurfaceMap.Kind.ASPHALT and road.surface.kind_at(road.at(3600.0, 9.0)) == SurfaceMap.Kind.GRAVEL, "asphalt on the road, sand beside it")
+	# All places can be built
+	player.vehicle_actions.throw_out()
+	for kind: StringName in DesertMap.KINDS:
+		var place := await _visit(kind)
+		check(place != null and place.spot.kind == kind and player.is_on_floor(), "%s at %.1f km, %d uses" % [road.name_of(kind), road.distance() / 1000.0, place.find_children("*", "Interactable", true, false).size() if place else 0])
+
+
+func suite_road_life() -> void:
+	var road := main.horizons
+	road.enter(null)
+	await seconds(0.5)
+	check(road.active and player.is_on_floor(), "one can also walk through")
+	check(main.hud._road.visible, "the needs are shown")
+	road.needs.values[&"thirst"] = 40.0
+	var bottle := carry(InventoryItem.Kind.SUPPLY, &"water_bottle", true)
+	road.actions.use_item()
+	check(road.needs.values[&"thirst"] > 80.0 and bottle not in player.inventory.items, "drinking a bottle helps")
+	await seconds(0.8)
+	var can := carry(InventoryItem.Kind.FLUID, &"water", true)
+	can.litres = 1.0
+	road.needs.values[&"bladder"] = 80.0
+	road.actions.relieve()
+	check(road.needs.values[&"bladder"] == 0.0 and can.litres > 1.2 and can.damage > 0.0, "relieved into the canister (%s)" % can.label())
+	road.needs.values[&"thirst"] = 40.0
+	road.actions.use_item()
+	check(road.needs.values[&"thirst"] <= 40.0, "which nobody wants to drink")
+	# Zombie, bat and pistol
+	var place := await _visit(&"garage")
+	await seconds(1.0)
+	var zombie := road.zombies[0]
+	zombie.appear(place, Vector3(0, 0, 12))
+	player.place(place.to_global(Vector3(0, 0.1, 17)), place.to_global(Vector3(0, 1.6, 12)))
+	carry(InventoryItem.Kind.SUPPLY, &"baseball_bat", true)
+	check(await until(func() -> bool: return zombie.state == RoadZombie.State.CHASE, 2.0) >= 0.0, "it has seen the player")
+	check(await until(func() -> bool: return road.needs.values[&"health"] < 95.0, 8.0) > 0.0, "it comes and hits (health %.0f)" % road.needs.values[&"health"])
+	for i in 6:
+		player.view.look_at_point(zombie.global_position + Vector3.UP * 1.4 - player.view.aim().origin)
+		await seconds(0.1)
+		road.actions.use_item()
+		await seconds(0.7)
+	check(zombie.state == RoadZombie.State.DOWN, "the bat ends it")
+	road.needs.recover()
+	zombie.hide_away()
+	zombie.appear(place, Vector3(0, 0, 6))
+	player.place(place.to_global(Vector3(0, 0.1, 17)), place.to_global(Vector3(0, 1.2, 6)))
+	carry(InventoryItem.Kind.SUPPLY, &"pistol", true)
+	var ammo := carry(InventoryItem.Kind.SUPPLY, ItemCatalog.AMMO)
+	for i in 4:
+		player.view.look_at_point(zombie.global_position + Vector3.UP * 1.3 - player.view.aim().origin)
+		await seconds(0.05)
+		road.actions.use_item()
+		await seconds(0.4)
+	check(zombie.state == RoadZombie.State.DOWN and ammo.litres < 11.5, "so does the pistol (%s)" % ammo.label())
+	# Mines and pumps
+	place = await _visit(&"mines")
+	road.needs.recover()
+	var left := place.mines.size()
+	player.place(place.to_global(place.mines[0] + Vector3(0, 0.2, 0)), place.global_position)
+	await until(func() -> bool: return place.mines.size() < left, 2.0)
+	check(place.mines.size() < left and (road.needs.values[&"health"] < 40.0 or road.busy), "mines go off (health %.0f)" % road.needs.values[&"health"])
+	await _travelled()
+	check(road.along(player.global_position) < 300.0 and road.needs.values[&"health"] > 50.0, "one wakes up in the first house")
+	place = await _visit(&"fuel")
+	check(place.station != null and place.station.is_inside_tree(), "the filling station works")
+	player.place(place.to_global(Vector3(2.4, 0.1, 20)), place.to_global(Vector3(2.4, 1.0, 0)))
+	await seconds(0.4)
+	road.actions.use_item()
+	await seconds(0.3)
+	check(place.burnt > 0.0 and road.active, "a shot at the pump and it blows up")
+	# Sleep
+	place = await _visit(&"motel", 5)
+	for one in road.zombies:
+		one.hide_away()
+	main.world.climate.set_hours(20.0)
+	road.needs.values[&"energy"] = 12.0
+	road.sleep_at(place)
+	await _travelled()
+	check(road.bed == place.spot.index and road.needs.values[&"energy"] > 99.0 and absf(main.world.climate.hours - 7.0) < 0.2, "a bed brings the morning and rest")
+	# Saucer
+	main.world.climate.set_hours(0.5)
+	road.go_to(13000.0)
+	player.place(road.at(13000.0, 0.0, 0.2), road.at(13050.0, 0.0, 1.5))
+	road.saucer.come(player.global_position + Vector3(0, 60, -60))
+	check(await until(func() -> bool: return road.saucer.state == RoadSaucer.State.BEAM, 30.0) > 0.0, "the saucer finds the player")
+	check(await until(func() -> bool: return player.global_position.y > 2.0, 6.0) > 0.0, "and lifts them")
+	check(await until(func() -> bool: return road.saucer.state == RoadSaucer.State.WEAK, 10.0) > 0.0, "then it glows red")
+	var money := player.wallet.balance
+	for i in 3:
+		road.saucer.shot()
+	check(await until(func() -> bool: return player.wallet.balance > money, 10.0) > 0.0, "three shots bring it down")
+
+
+func suite_road_save() -> void:
+	var road := main.horizons
+	SaveGame.path = "user://test_save_%d.json" % OS.get_process_id()
+	SaveGame.erase()
+	road.enter(null)
+	car.move_to(Transform3D(Basis.IDENTITY, road.at(60.0, 2.0, 0.1)))
+	if not car.is_in_group(&"vehicles"):
+		road.release(car)
+	var spot := road.map.place(0)
+	await seconds(1.0)
+	var wreck: Vehicle = null
+	for one in road.vehicles():
+		if one.get_meta(&"wreck", -1) == 0:
+			wreck = one
+	check(wreck != null, "a wreck waits at the first house: %s" % (wreck.config.display_name if wreck else ""))
+	if wreck == null:
+		return
+	var missing := wreck.condition.parts.values().filter(func(one: VehicleComponent) -> bool: return not one.is_installed())
+	check(not missing.is_empty(), "%d parts are missing" % missing.size())
+	player.place(wreck.to_global(Vector3(-1.6, 0.2, 0)), wreck.global_position)
+	await seconds(0.6)
+	missing[0].service_step = 0
+	missing[0].set_health(77.0)
+	road.places[0].take_bit(3)
+	road.needs.values[&"hunger"] = 33.0
+	main.save()
+	var name_of_wreck := wreck.config.id
+	var data := SaveGame.read()
+	check(data.get("road", {}).get("active", false), "it is saved out there")
+	main.queue_free()
+	await seconds(0.3)
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	car = main.car
+	player = main.player
+	road = main.horizons
+	await seconds(0.5)
+	check(road.active and road.places.has(0) and road.places[0].is_taken(3), "loading brings one back to the road, and what was taken stays taken")
+	check(absf(road.needs.values[&"hunger"] - 33.0) < 1.0, "hunger as well")
+	check(absf(road.along(car.global_position) - 60.0) < 1.0 and car.is_in_group(&"vehicles"), "the car is where it was (%.1f m)" % road.along(car.global_position))
+	wreck = null
+	for one in road.vehicles():
+		if one.get_meta(&"wreck", -1) == 0:
+			wreck = one
+	check(wreck != null and wreck.config.id == name_of_wreck and wreck.condition.part(missing[0].id).is_installed(), "and the wreck keeps the new part")
+	# Leaving the car behind and coming back
+	player.place(road.at(10.0, 1.0, 0.2), road.at(40.0, 1.0, 1.5))
+	road.leave(null)
+	await seconds(0.5)
+	check(not road.active and main.world.garage.is_visible_in_tree() and not car.is_in_group(&"vehicles") and road._away.has(car), "back in the city, the car waits in the desert")
+	main.save()
+	road.enter(null)
+	await seconds(0.5)
+	check(car.is_in_group(&"vehicles") and absf(road.along(car.global_position) - 60.0) < 1.0, "and is found there again")
+	# Keeping a wreck, towing home
+	for one in road.vehicles():
+		if one.get_meta(&"wreck", -1) == 0:
+			wreck = one
+	var cars := main.market.cars.size()
+	road._on_vehicle(wreck)
+	check(main.market.cars.size() == cars + 1 and not wreck.has_meta(&"wreck"), "a wreck becomes one's own")
+	main.tow_home(car)
+	await _travelled()
+	check(not road.active and main.world.garage.global_position.distance_to(player.global_position) < 15.0 and SaveGame.is_in_town(car.global_position), "the tow truck brings both home")
+	SaveGame.erase()

@@ -117,6 +117,15 @@ static func hiss() -> AudioStreamWAV:
 			samples[i] = (white - low) * 0.5 + low * 0.25)
 
 
+## The unearthly hum of a flying saucer.
+static func saucer() -> AudioStreamWAV:
+	return _cached("saucer", 2.0, true, func(samples: PackedFloat32Array, _rng: RandomNumberGenerator) -> void:
+		for i in samples.size():
+			var t := float(i) / RATE
+			var throb := 0.6 + 0.4 * sin(TAU * 3.0 * t)
+			samples[i] = throb * (0.35 * sin(TAU * 92.0 * t) + 0.25 * sin(TAU * 138.5 * t + 2.0 * sin(TAU * 1.5 * t)) + 0.12 * sin(TAU * 553.0 * t)))
+
+
 ## A few short whistles that glide up and down.
 static func bird(index: int) -> AudioStreamWAV:
 	return _cached("bird%d" % index, 0.9, false, func(samples: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
@@ -154,6 +163,11 @@ static func one_shot(key: StringName) -> AudioStreamWAV:
 		&"thunder": [3.2, 38.0, 1.6, 0.35, 0.05, 1.3, 3.2],
 		&"thump": [0.28, 58.0, 18.0, 0.9, 0.12, 30.0, 1.6],  # suspension over a speed bump
 		&"bang": [0.3, 92.0, 30.0, 0.7, 0.4, 34.0, 1.1],  # wheel in a pothole
+		&"shot": [0.5, 110.0, 30.0, 0.8, 0.7, 12.0, 1.6],
+		&"blast": [2.4, 44.0, 3.0, 0.9, 0.12, 2.2, 2.6],
+		&"groan": [0.9, 105.0, 3.5, 0.45, 0.1, 4.0, 0.7],
+		&"swing": [0.22, 260.0, 30.0, 0.05, 0.3, 14.0, 0.7],
+		&"gulp": [0.24, 190.0, 16.0, 0.6, 0.15, 24.0, 0.5],
 		&"step": [0.13, 85.0, 40.0, 0.35, 0.25, 45.0, 0.9],
 	}
 	var r: Array = RECIPES[key]

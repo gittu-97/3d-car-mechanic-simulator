@@ -13,7 +13,7 @@ const REACH := 0.5  ## metres from the shoulder to a grip
 const LONGEST_LEAN := 0.26  ## metres won by bending forward, third person
 const LONGEST_STRETCH := 0.3  ## metres the arms are moved closer, first person
 const STROKE := 0.68  ## seconds for a stroke and back, as long as the working clips
-const RODS: Array[StringName] = [&"screwdriver", &"wrench", &"socket_set", &"tire_iron", &"funnel"]
+const RODS: Array[StringName] = [&"screwdriver", &"wrench", &"socket_set", &"tire_iron", &"funnel", &"baseball_bat", &"crowbar", &"pistol"]
 ## Turns a hand hanging down into the direction of a tool carried in it
 const CARRIED := Basis(Vector3(0, 1, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1))
 
@@ -92,11 +92,21 @@ func _refresh() -> void:
 	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		var box := _model.global_transform.affine_inverse() * mesh.global_transform * mesh.get_aabb()
 		_box = box if _box.size == Vector3.ZERO else _box.merge(box)
-	if _item.kind == InventoryItem.Kind.FLUID or (_item.kind == InventoryItem.Kind.TOOL and _item.id in RODS):
+	if _item.kind == InventoryItem.Kind.FLUID or (_item.kind in [InventoryItem.Kind.TOOL, InventoryItem.Kind.SUPPLY] and _item.id in RODS):
 		hold = Hold.ROD
 	else:
 		hold = Hold.BOTH if _box.size.x >= 0.18 else Hold.SIDE
 	_grip_at = Vector3.ZERO if hold == Hold.ROD else _side_of_box(1.0)
+
+
+## The pieces of the thing in the hands, for short moves of their own.
+func held_parts() -> Array[Node3D]:
+	var parts: Array[Node3D] = []
+	if _model:
+		for node in _model.get_children():
+			if node is Node3D:
+				parts.append(node)
+	return parts
 
 
 ## Adds a model with materials of its own, which first person draws in front of walls.
