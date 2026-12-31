@@ -2559,7 +2559,7 @@ func suite_city() -> void:
 	print("    built in %d ms, %d shops" % [city.build_ms, city.shops])
 	check(City.footprints.size() > 180 and city.kinds.size() >= 9, "%d buildings with %d kinds of walls" % [City.footprints.size(), city.kinds.size()])
 	check(city.heights.max() > 250.0 and city.heights.filter(func(high: float) -> bool: return high > 60.0).size() > 20, "a skyline: %.0f m high, %d towers" % [city.heights.max(), city.heights.filter(func(high: float) -> bool: return high > 60.0).size()])
-	check(city.shops > 150 and city.screens.size() == 10, "shops on the ground floors, screens at the big crossing")
+	check(city.shops > 150 and city.screens == 10, "shops on the ground floors, screens at the big crossing")
 	var overlaps := 0
 	for i in City.footprints.size():
 		for k in i:
@@ -3184,6 +3184,7 @@ func suite_graphics() -> void:
 	var spray := car.get_node("Effects") as VehicleEffects if car.has_node("Effects") else null
 	check(spray == null or not spray._spray.emitting, "a parked car throws up no water")
 	await _graphics_two()
+	await _city_lights()
 
 func _graphics_two() -> void:
 	var climate := main.world.climate
@@ -3279,6 +3280,46 @@ func _graphics_two() -> void:
 	main.pause_menu.view.close()
 	check(main.pause_menu.visible, "and back")
 	main.pause_menu.set_paused(false)
+
+
+func _city_lights() -> void:
+	var climate := main.world.climate
+	var signs := main.world.city.signs
+	Settings.graphics = Settings.Graphics.HIGH
+	Settings.changed.emit()
+	climate.set_weather(Climate.Weather.CLEAR, true)
+	climate.set_hours(12.0)
+	await seconds(0.6)
+	var walls := CityMesh.wall_material()
+	var noon := climate._env.ambient_light_energy
+	check(signs.lights.all(func(light: Light3D) -> bool: return not light.visible), "by day the screens light nothing")
+	climate.set_hours(22.5)
+	await seconds(0.8)
+	check(signs.screens.size() > 13 and signs.neons.size() > 20 and signs.halos.size() > 50, "%d screens and boards, %d faces of neon signs, %d halos" % [signs.screens.size(), signs.neons.size(), signs.halos.size()])
+	check(["Screens", "Neon", "Halos"].all(func(title: String) -> bool: return signs.get_node(title) is MultiMeshInstance3D), "each kind is a single draw")
+	var kinds := signs.customs.map(func(look: Color) -> int: return int(look.g))
+	var powers := signs.customs.map(func(look: Color) -> float: return look.a)
+	check(range(3).all(func(kind: int) -> bool: return kind in kinds) and powers.max() - powers.min() > 0.3, "LED, LCD and vinyl, brightness from %.2f to %.2f" % [powers.min(), powers.max()])
+	check(signs.lights.size() == signs.screens.size() and signs.lights.all(func(light: Light3D) -> bool: return light.visible and not light.shadow_enabled and light.distance_fade_enabled), "at night each lights the street, without shadows and only near by")
+	await seconds(1.5)
+	var fits := true
+	for i in signs.lights.size():
+		var ad: Array = Signage.ADS[signs.showing(i)]
+		var goal := (ad[1] as Color).lerp(ad[2], 0.6)
+		fits = fits and signs.lights[i].light_color.s > goal.s * 0.3
+	check(fits, "in the colours of the picture")
+	var led := kinds.find(Signage.Kind.LED)
+	var first := signs.showing(led)
+	signs._clock += Signage.SWITCH
+	check(signs.showing(led) != first, "the advertisement changes")
+	check(Signage.kelvin(2700.0).b < 0.5 and Signage.kelvin(5500.0).b > 0.85 and Signage.kelvin(5500.0).r > 0.99, "2700 K is warm %s, 5500 K nearly white %s" % [Signage.kelvin(2700.0), Signage.kelvin(5500.0)])
+	var warmth := main.world._night_lights.filter(func(light: Light3D) -> bool: return light is SpotLight3D).map(func(light: Light3D) -> float: return light.light_color.b)
+	check(warmth.max() - warmth.min() > 0.4, "street lamps from sodium to LED (blue %.2f to %.2f)" % [warmth.min(), warmth.max()])
+	check(climate._env.ambient_light_energy < noon * 0.5, "the night is dark between the lamps (%.2f, noon %.2f)" % [climate._env.ambient_light_energy, noon])
+	var evening: float = walls.get_shader_parameter(&"awake")
+	climate.set_hours(3.0)
+	await seconds(0.8)
+	check(evening > 0.95 and walls.get_shader_parameter(&"awake") < 0.55, "most windows are dark at three in the morning")
 
 
 func suite_persist_world() -> void:

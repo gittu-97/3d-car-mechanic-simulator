@@ -8,6 +8,7 @@ uniform sampler2DArray walls : source_color, repeat_enable, filter_linear_mipmap
 uniform sampler2DArray relief : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float night = 0.0;
 uniform float wet = 0.0;
+uniform float awake = 1.0;  // less after midnight
 global uniform sampler2D sky_light : filter_linear_mipmap;
 
 const float SHOP = 10.0;  // from this layer on: ground floors
@@ -113,12 +114,23 @@ void fragment() {
 	vec3 normal = vec3(shape.rg, 1.0);
 	float rough = mix(shape.b, shape.b * 0.55, wet * step(0.0, VERTEX.y + 1e4));
 
-	// Who is at home
-	float share = COLOR.a * (shop ? 0.9 : 0.62);
+	// Who is at home: every room is dark, dim (one lamp, or a television) or bright. Offices light whole floors.
+	bool office = layer > 2.5 && layer < 7.5;
+	float share = COLOR.a * (shop ? 0.9 : 0.62) * (shop ? 1.0 : awake);
 	float chance = hash(id + 1.3);
 	float floor_on = hash(vec3(7.0, cell.y, house));
-	float on = mix(share, step(chance, share * (0.55 + 0.9 * floor_on)), single);
-	vec3 bulb = mix(vec3(1.0, 0.72, 0.42), vec3(0.86, 0.93, 1.0), step(0.62, hash(vec3(house, 2.0, shop ? cell.x : 1.0))));
+	float busy = share * (office ? mix(0.12, 1.9, step(0.55, floor_on)) : 0.55 + 0.9 * floor_on);
+	float state = hash(id + 21.7);
+	float level = shop ? 1.0 : (state < 0.42 ? 0.16 + 0.3 * state : 0.75 + 0.6 * (state - 0.42));
+	float on = mix(share * (shop ? 1.0 : 0.65), step(chance, busy) * level, single);
+	// Lamps at home have 2700 to 3200 K, tubes in offices 5000 to 6000 K
+	float cool = office ? step(0.14, hash(vec3(house, 2.0, cell.y))) : (shop ? step(0.62, hash(vec3(house, 2.0, cell.x))) : 0.0);
+	vec3 bulb = mix(mix(vec3(1.0, 0.44, 0.13), vec3(1.0, 0.58, 0.26), hash(id + 3.9)), mix(vec3(1.0, 0.86, 0.72), vec3(0.8, 0.9, 1.0), hash(vec3(house, 5.0, cell.y))), cool);
+	if (!shop && !office && state < 0.07) {  // television
+		float scene = floor(TIME * 1.7 + chance * 50.0);
+		bulb = mix(vec3(0.25, 0.45, 1.0), vec3(0.75, 0.7, 0.9), hash(vec3(scene, chance * 40.0, 1.0)));
+		on *= mix(1.0, 0.8 + 1.4 * hash(vec3(scene, 2.0, chance * 30.0)), single);
+	}
 
 	vec3 inside = vec3(0.32, 0.29, 0.25);
 	vec3 view = vec3(dot(VIEW, TANGENT), dot(VIEW, BINORMAL), dot(VIEW, NORMAL));

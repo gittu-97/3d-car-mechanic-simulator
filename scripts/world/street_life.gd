@@ -326,6 +326,7 @@ func _pond() -> void:
 ## Old-fashioned lamp with a globe. LocalLights gives it real light when somebody is near.
 func _park_lamp(at: Vector3) -> void:
 	world.lights.add_lantern(at + Vector3(0, 3.1, 0))
+	world.city.signs.add_halo(at + Vector3(0, 3.22, 0), LocalLights.LANTERN, 2.0)
 	world.trodden.append(Vector3(at.x, at.z, 1.8))
 	_near.tinted(Color(0.02, 0.05, 0.04)).cylinder(at + Vector3(0, 1.5, 0), Vector3.UP, 0.05, 3.0, 10)
 	_near.cylinder(at + Vector3(0, 0.2, 0), Vector3.UP, 0.13, 0.4, 12)

@@ -424,7 +424,7 @@ func _refresh() -> void:
 	_light.basis = Basis.looking_at(-source, Vector3.UP if absf(source.y) < 0.99 else Vector3.RIGHT)
 	_light.light_color = Color(1.0, 0.92, 0.79).lerp(Color(1.0, 0.55, 0.28), dusk) if by_day else Color(0.6, 0.72, 1.0)
 	_light.light_energy = 2.1 * smoothstep(-0.03, 0.24, sun.y) * lerpf(1.0, 0.12, gloom) if by_day \
-			else 0.24 * moonlit * lerpf(1.0, 0.15, gloom)
+			else 0.2 * moonlit * lerpf(1.0, 0.15, gloom)
 
 	var top := Color(0.02, 0.03, 0.075).lerp(Color(0.2, 0.4, 0.72), daylight)
 	top = top.lerp(Color(0.16, 0.2, 0.42), dusk * 0.6)
@@ -449,8 +449,9 @@ func _refresh() -> void:
 	_env.ambient_light_color = Color(0.62, 0.6, 0.68).lerp(Color(0.78, 0.86, 1.0), daylight).lerp(Color(0.8, 0.82, 0.84), gloom * daylight)
 	if _indoors:  # lamps, not the sky
 		_env.ambient_light_color = Color(0.86, 0.85, 0.82)
-	_env.ambient_light_energy = lerpf(0.6, 0.82, daylight) * lerpf(1.0, 0.92, gloom)
-	_env.fog_light_color = horizon
+	# At night the lamps draw the picture: between them it may be dark
+	_env.ambient_light_energy = lerpf(0.6 if _indoors else 0.36, 0.82, smoothstep(0.0, 0.75, daylight)) * lerpf(1.0, 0.92, gloom)
+	_env.fog_light_color = horizon * lerpf(0.5, 1.0, daylight)  # haze over dark streets must not hide how dark they are
 	_env.fog_density = 0.0009 + 0.0035 * rain + 0.024 * fog * fog
 	_env.fog_sky_affect = 0.92 * fog + 0.3 * rain
 	for property: StringName in [&"ambient_light_color", &"ambient_light_energy", &"fog_light_color", &"fog_density", &"fog_sky_affect"]:
@@ -481,9 +482,10 @@ func _refresh() -> void:
 
 ## Haze that beams of light show up in, and the look of the film for this hour.
 func _grade(daylight: float, dusk: float, gloom: float) -> void:
-	_env.volumetric_fog_density = lerpf(0.013, 0.0022, daylight) + 0.004 * dusk + 0.004 * rain + 0.003 * fog
+	_env.volumetric_fog_density = lerpf(0.017, 0.0022, daylight) + 0.004 * dusk + 0.004 * rain + 0.003 * fog
 	_env.volumetric_fog_albedo = Color(0.86, 0.88, 0.92)
 	_light.light_volumetric_fog_energy = 1.0 + 1.2 * dusk
+	_env.glow_intensity = lerpf(0.35, 0.5, darkness)
 	_env.adjustment_saturation = 1.2 + 0.1 * dusk - 0.14 * gloom - 0.06 * fog
 	_env.adjustment_contrast = 1.0  # more would swallow the dark road and the cabin; the curve of ColorGrade does it softly
 

@@ -113,14 +113,14 @@ var heights: Array[float] = []  ## of the buildings in `footprints`
 var kinds: Dictionary[int, int] = {}  ## Wall -> number of buildings
 var shops := 0
 var build_ms := 0
-var screens: Array[MeshInstance3D] = []
+var screens := 0  ## at the big crossing
+var signs := Signage.new()
 var _cells: Dictionary[Vector2i, Cell] = {}
 var _rng := RandomNumberGenerator.new()
 var _body: StaticBody3D
 var _now: Cell
 var _house := 0.0
 var _until_glow := 0.0
-var _screen_materials: Array[ShaderMaterial] = []
 
 
 ## True for places inside a building, where nothing may stand.
@@ -152,6 +152,10 @@ func _ready() -> void:
 	_draw_cells()
 	_draw_yards()
 	_big_crossing()
+	signs.name = "Signage"
+	signs.climate = world.climate
+	add_child(signs)
+	signs.build()
 	_murals()
 	_draw_river()
 	_draw_skyline()
@@ -166,8 +170,9 @@ func _process(dt: float) -> void:
 	_until_glow = 0.5
 	var night := smoothstep(0.25, 0.8, world.climate.darkness)
 	CityMesh.wall_material().set_shader_parameter(&"night", night)
-	for material in _screen_materials:
-		material.set_shader_parameter(&"power", lerpf(0.95, 1.9, night))
+	# In the evening most people are at home; after midnight one window after the other goes dark
+	var hour := world.climate.hours
+	CityMesh.wall_material().set_shader_parameter(&"awake", lerpf(1.0, 0.45, smoothstep(22.5, 27.0, hour if hour > 12.0 else hour + 24.0)))
 
 
 # --- Plots ------------------------------------------------------------------
@@ -314,6 +319,8 @@ func _building(area: Rect2, out: Vector2, kind: CityMesh.Wall, floors: int, dist
 	_flat_roof(area, height)
 	_parapet(area, height - 0.05, trim * 0.9, 0.8 if old else 1.1)
 	_on_the_roof(area, height, floors)
+	if old and not home and district != District.VILLAGE and floors in range(3, 8) and _span(area, out) > 8.0:
+		signs.add_roof_board(_face(area, out), out, _span(area, out), height)
 
 
 func _cornice(area: Rect2, out: Vector2, height: float, color: Color, rich: bool) -> void:
@@ -397,10 +404,13 @@ func _shop_front(area: Rect2, out: Vector2, district: District) -> void:
 		_now.trims.trim = CityMesh.Trim.BOARDS
 		_now.trims.box(_v3(middle + out * 0.06, (TOP + GROUND) * 0.5), Vector3(step * count, GROUND - TOP, 0.24), paint * 0.75, turn)
 		if not closed and count > 0:
-			world.lights.add_window(_v3(middle + out * 1.5, 2.3))
 			var door := left + right * step * (i + count / 2 + 0.5) + out
 			world.trodden.append(Vector3(door.x, door.y, 2.4))
-			_shop_sign(middle + out * 0.2, out, step * count, paint)
+			var gas := signs.add_neon(_shop_sign(middle + out * 0.2, out, step * count, paint), middle + right * step * count * 0.42, out, GROUND + 0.9)
+			if gas.a > 0.0:
+				world.lights.add_neon(_v3(middle + out * 1.7, 3.6), gas)
+			else:
+				world.lights.add_window(_v3(middle + out * 1.5, 2.3))
 			if _rng.randf() < 0.5:
 				var cloth := AWNINGS[_rng.randi() % AWNINGS.size()]
 				_now.near.trim = CityMesh.Trim.CANVAS
@@ -410,11 +420,12 @@ func _shop_front(area: Rect2, out: Vector2, district: District) -> void:
 		i += count
 
 
-func _shop_sign(at: Vector2, out: Vector2, width: float, paint: Color) -> void:
+func _shop_sign(at: Vector2, out: Vector2, width: float, paint: Color) -> String:
 	var text: String = SHOPS[_rng.randi() % SHOPS.size()]
 	var light := paint.get_luminance() < 0.3
 	var label := _text(text, _v3(at, (3.85 + GROUND) * 0.5), out, minf(0.44, (width - 0.6) / text.length() * 1.6), Color(1.0, 0.9, 0.68) if light else Color(0.1, 0.05, 0.04))
 	label.visibility_range_end = SIGNS
+	return text
 
 
 func _text(text: String, at: Vector3, out: Vector2, height: float, color: Color) -> Label3D:
@@ -643,62 +654,26 @@ func _draw_yards() -> void:
 	PlanarMirror.lay(ground.instance(Surfaces.street(&"oldasphalt", Color(0.8, 0.8, 0.8)), self, "Yards"))
 
 
-## Screens and posters around the crossing of Broadway and 5th Avenue.
+## Screens around the crossing of Broadway and 5th Avenue.
 func _big_crossing() -> void:
-	var words := ["BIG CITY\nCOLA", "NIGHT TRAIN\nTHE MUSICAL", "HARBOR BANK", "LIVE\nTONIGHT", "FRESH\nEVERY HOUR", "SKYLINE FM 98", "GRAND HOTEL", "NEW!\nTURBO BURGER", "ZEBRA\nSNEAKERS", "TAXI? TAP."]
-	# middle of the screen, direction it faces, size, colours, pattern
+	const LED := Signage.Kind.LED
+	const LCD := Signage.Kind.LCD
+	const VINYL := Signage.Kind.VINYL
+	# middle of the screen, direction it faces, size, kind
 	for data: Array in [
-			[Vector3(50.2, 13.5, -17.5), Vector2(-1, 0), Vector2(10, 14), Color(0.75, 0.02, 0.05), Color(1.0, 0.35, 0.1), 0],
-			[Vector3(56.5, 12.0, -10.2), Vector2(0, 1), Vector2(9, 11), Color(0.02, 0.05, 0.35), Color(0.4, 0.05, 0.7), 1],
-			[Vector3(68.5, 15.0, -10.2), Vector2(0, 1), Vector2(11, 7), Color(0.0, 0.25, 0.45), Color(0.1, 0.8, 0.9), 2],
-			[Vector3(50.2, 12.0, 17.0), Vector2(-1, 0), Vector2(9, 12), Color(0.85, 0.5, 0.02), Color(0.9, 0.1, 0.02), 3],
-			[Vector3(56.8, 14.0, 10.2), Vector2(0, -1), Vector2(10, 15), Color(0.02, 0.35, 0.2), Color(0.6, 0.9, 0.1), 1],
-			[Vector3(68.8, 11.0, 10.2), Vector2(0, -1), Vector2(9, 6), Color(0.5, 0.02, 0.35), Color(1.0, 0.2, 0.5), 2],
-			[Vector3(29.8, 11.0, 14.6), Vector2(1, 0), Vector2(7, 8), Color(0.02, 0.1, 0.5), Color(0.1, 0.5, 1.0), 0],
-			[Vector3(25.5, 11.5, 10.2), Vector2(0, -1), Vector2(6.5, 8), Color(0.55, 0.02, 0.02), Color(0.95, 0.6, 0.05), 3],
-			[Vector3(29.8, 11.0, -16.0), Vector2(1, 0), Vector2(8, 9), Color(0.05, 0.05, 0.06), Color(0.9, 0.15, 0.1), 2],
-			[Vector3(26.9, 11.0, -10.2), Vector2(0, 1), Vector2(4.6, 9), Color(0.03, 0.03, 0.03), Color(0.85, 0.55, 0.02), 2]]:
-		var at: Vector3 = data[0]
+			[Vector3(50.2, 13.5, -17.5), Vector2(-1, 0), Vector2(10, 14), LED],
+			[Vector3(56.5, 12.0, -10.2), Vector2(0, 1), Vector2(9, 11), LED],
+			[Vector3(68.5, 15.0, -10.2), Vector2(0, 1), Vector2(11, 7), LCD],
+			[Vector3(50.2, 12.0, 17.0), Vector2(-1, 0), Vector2(9, 12), LED],
+			[Vector3(56.8, 14.0, 10.2), Vector2(0, -1), Vector2(10, 15), LED],
+			[Vector3(68.8, 11.0, 10.2), Vector2(0, -1), Vector2(9, 6), VINYL],
+			[Vector3(29.8, 11.0, 14.6), Vector2(1, 0), Vector2(7, 8), LCD],
+			[Vector3(25.5, 11.5, 10.2), Vector2(0, -1), Vector2(6.5, 8), LED],
+			[Vector3(29.8, 11.0, -16.0), Vector2(1, 0), Vector2(8, 9), VINYL],
+			[Vector3(26.9, 11.0, -10.2), Vector2(0, 1), Vector2(4.6, 9), LCD]]:
 		var out: Vector2 = data[1]
-		var size: Vector2 = data[2]
-		var frame := MeshBuilder.new()
-		var turn := Basis(Vector3.UP, atan2(out.x, out.y))
-		frame.box(at + _v3(out) * 0.1, Vector3(size.x + 0.4, size.y + 0.4, 0.3), turn)
-		frame.instance(MeshBuilder.material(Color(0.04, 0.04, 0.045), 0.6), self, "ScreenFrame")
-		var picture := QuadMesh.new()
-		picture.size = size
-		var material := ShaderMaterial.new()
-		material.shader = load("res://assets/shaders/screen.gdshader")
-		material.set_shader_parameter(&"one", data[3])
-		material.set_shader_parameter(&"two", data[4])
-		material.set_shader_parameter(&"pattern", data[5])
-		material.set_shader_parameter(&"shape", size)
-		picture.material = material
-		_screen_materials.append(material)
-		var node := MeshInstance3D.new()
-		node.name = "Screen"
-		node.mesh = picture
-		node.transform = Transform3D(turn, at + _v3(out) * 0.28)
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(node)
-		var text: String = words[screens.size()]
-		var lines := text.split("\n")
-		var longest := Array(lines).reduce(func(most: int, line: String) -> int: return maxi(most, line.length()), 0) as int
-		var letters := minf(size.x / longest * 1.45, size.y * 0.3)
-		var label := _text(text, at + _v3(out) * 0.34, out, letters, Color.WHITE)
-		label.outline_size = 10
-		label.outline_modulate = Color(0, 0, 0, 0.55)
-		label.visibility_range_end = 260.0
-		screens.append(node)
-		if screens.size() % 3 == 1:
-			var light := OmniLight3D.new()
-			light.position = at + _v3(out) * 5.0 - Vector3(0, size.y * 0.4, 0)
-			light.light_color = (data[4] as Color).lerp(Color.WHITE, 0.35)
-			light.light_energy = 3.0
-			light.omni_range = 20.0
-			light.distance_fade_enabled = true
-			light.distance_fade_begin = 90.0
-			world.add_night_light(light)
+		screens += 1
+		signs.add_screen(data[0] + _v3(out) * 0.28, out, data[2], data[3], screens - 1)
 
 
 ## Old advertisements painted on bare walls.

@@ -1,6 +1,6 @@
 class_name LocalLights
 extends Node3D
-## Light of park lanterns and shop windows. There are hundreds of them, so a few real lights are kept in a pool and
+## Light of park lanterns, shop windows and neon signs. There are hundreds of them, so a few real lights are kept in a pool and
 ## go to the ones next to the camera. Also a weak fill light that lifts the character off the background.
 
 const POOL := 10
@@ -24,6 +24,11 @@ func add_lantern(at: Vector3) -> void:
 
 func add_window(at: Vector3) -> void:
 	_add(at, WINDOW, 1.5, 6.5)
+
+
+## Shop with a neon sign: its colour mixes with the light from the window.
+func add_neon(at: Vector3, gas: Color) -> void:
+	_add(at, gas.lerp(WINDOW, 0.2), 2.4, 8.0)
 
 
 func _add(at: Vector3, color: Color, energy: float, reach: float) -> void:

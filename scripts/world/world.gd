@@ -36,7 +36,8 @@ var _concrete: ShaderMaterial
 var _ground := Surfaces.ground()
 var _hedges: Array[Transform3D] = []
 var _window_glow: Array[StandardMaterial3D] = []
-var lamp_glow := MeshBuilder.glow(Color(1.0, 0.86, 0.62), 0.0)
+var lamp_glow := MeshBuilder.glow(Signage.kelvin(2700.0), 0.0)
+var led_glow := MeshBuilder.glow(Signage.kelvin(4000.0), 0.0)
 var _night_lights: Array[Light3D] = []
 var _white := MeshBuilder.material(Color(0.82, 0.82, 0.78), 0.85)
 var _statics: StaticBody3D
@@ -126,6 +127,7 @@ func _ready() -> void:
 	climate.add_roof(Vector3(STATION_X, 4.45, -15), Vector3(12, 0.7, 8))
 	climate.add_roof(Vector3(283, 4.45, -110), Vector3(8, 0.7, 12))
 	climate.in_closed_room = func(at: Vector3) -> bool: return garage.is_inside(at) and not garage.door_open
+	city.signs.build_halos()
 	climate.lamps_changed.connect(_switch_lamps)
 	_switch_lamps(climate.lamps_on)
 
@@ -682,12 +684,13 @@ func _build_trees() -> void:
 
 func _build_lamps() -> void:
 	var pole := MeshBuilder.new()
-	var heads := MeshBuilder.new()
+	var heads := MeshBuilder.new()  # sodium vapour in the side streets, 2100 to 2700 K
+	var modern := MeshBuilder.new()  # LED on Broadway, 3600 to 4300 K
 	for x in range(-280, 281, 40):
 		if absf(x - AVENUE_X) < 12.0 or absf(x) < 8.0:
 			continue
 		var side := 1.0 if (x / 40) % 2 == 0 else -1.0
-		_lamp(pole, heads, Vector3(x, 0, side * 6.4), Vector3(0, 0, -side))
+		_lamp(pole, modern, Vector3(x, 0, side * 6.4), Vector3(0, 0, -side), 3950.0)
 	for x in range(-270, 20, 48):
 		var side := 1.0 if ((x + 270) / 48) % 2 == 0 else -1.0
 		_lamp(pole, heads, Vector3(x, 0, CEDAR_Z + side * 6.0), Vector3(0, 0, -side))
@@ -703,17 +706,19 @@ func _build_lamps() -> void:
 			side = -side
 	pole.instance_cells(MeshBuilder.material(Color(0.25, 0.27, 0.28), 0.5, 0.6), self, "StreetLamps")
 	heads.instance_cells(lamp_glow, self, "LampGlass", 140.0)
+	modern.instance_cells(led_glow, self, "LampGlassLed", 140.0)
 	for station in stations:
 		for x: float in [-3.0, 3.0]:
 			var light := OmniLight3D.new()
 			light.position = Vector3(x, 4.0, 0)
 			light.omni_range = 10.0
 			light.light_energy = 1.6
+			light.light_color = Signage.kelvin(5500.0)
 			station.add_child(light)
 			_night_lights.append(light)
 
 
-func _lamp(pole: MeshBuilder, heads: MeshBuilder, base: Vector3, over: Vector3) -> void:
+func _lamp(pole: MeshBuilder, heads: MeshBuilder, base: Vector3, over: Vector3, degrees := 2400.0) -> void:
 	standing.append(Vector3(base.x, 0.3, base.z))
 	pole.tube(PackedVector3Array([base, base + Vector3(0, 5.6, 0), base + Vector3(0, 6.1, 0) + over * 0.5, base + Vector3(0, 6.2, 0) + over * 1.7]), 0.06)
 	var size := Vector3(0.25, 0.1, 0.25) + over.abs() * 0.45
@@ -723,11 +728,13 @@ func _lamp(pole: MeshBuilder, heads: MeshBuilder, base: Vector3, over: Vector3) 
 	var light := SpotLight3D.new()
 	light.position = base + Vector3(0, 6.0, 0) + over * 2.0
 	light.rotation.x = -PI * 0.5
-	light.spot_range = 17.0
+	light.spot_range = 20.0
 	light.spot_angle = 64.0
 	light.spot_attenuation = 0.8
-	light.light_energy = 13.0
-	light.light_color = Color(1.0, 0.82, 0.58)
+	light.light_energy = 30.0
+	light.light_color = Signage.kelvin(degrees + fposmod(base.x * 7.3 + base.z * 3.1, 7.0) * 100.0 - 300.0)  # no two are of the same age
+	light.light_volumetric_fog_energy = 2.0
+	city.signs.add_halo(light.position + Vector3(0, 0.08, 0), light.light_color, 2.6)
 	light.distance_fade_enabled = true
 	light.distance_fade_begin = 110.0
 	light.distance_fade_length = 40.0
@@ -742,6 +749,7 @@ func add_night_light(light: Light3D) -> void:
 
 func _switch_lamps(on: bool) -> void:
 	lamp_glow.emission_energy_multiplier = 5.0 if on else 0.0
+	led_glow.emission_energy_multiplier = 5.0 if on else 0.0
 	for light in _night_lights:
 		light.visible = on
 	for i in _window_glow.size():

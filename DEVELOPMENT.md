@@ -558,6 +558,29 @@ In the rain the frame rate jumps between 60 and 125 with the same settings, prob
 happened before, but less often. Video memory 1556 before, 1651 MB now. Pictures: `docs/graphics2_before_after.jpg` (left before, right after).
 All 101 suites passed; `daylight` after a correction of the sun in a second run.
 
+## Billboards and city lighting: complete
+
+`signage.gd` draws all signs, `screen.gdshader`, `neon.gdshader` and `halo.gdshader` their looks.
+
+| Wish | In the game |
+|---|---|
+| LED, LCD, backlit vinyl | 10 screens at the crossing and 14 boards on roofs. LED walls show single red, green and blue lamps from close by, LCD walls their panels, vinyl the tubes behind it |
+| Glow and different brightness | Every board has its own brightness, modules age differently, LED is darker from the side |
+| Wear and content | Dirt, streaks of running water in the rain, dead lamps, short signal faults, a tube that flickers. 16 advertisements change every 11 seconds |
+| Coloured light on the surroundings | One lamp without shadows in front of each board follows its colours; SSIL adds light close by and the planar mirror shows the boards in wet streets (both high only). `AreaLight3D` was tried: 3 took 2.5 ms, 24 took 5 ms per frame, so it is not used |
+| Haze and halos | Lamps and boards light the volumetric fog (high); a halo around each street lamp and lantern on all levels |
+| Dark nights | Ambient light at night 0.36 instead of 0.6, darker haze, brighter street lamps |
+| Colour temperature | Side streets 2100 to 2700 K, Broadway 3650 to 4250 K, homes about 2700 to 3200 K, offices about 5000 to 6000 K; neon in magenta, cyan, red, violet, green |
+| Windows | Rooms are dark, dim or bright, some have a television, offices light whole floors; fewer are lit after midnight |
+| Speed | Screens, neon and halos are one MultiMesh each, no new shadows, lamps fade out at 70 to 100 m |
+
+Measured on 31 December, version before and this one in turn, two runs each, high: average of 18 views 131 before, 111 and 124 now. Clear night
+at the crossing 162 before, 109 and 151 now; avenue 154 before, 148 now. Medium 141. Video memory 1651 before, 1743 MB now.
+Rain at night: 130 before, 54 now in both runs. A longer test of that view jumped between about 58 and 128 with the same settings, also with all
+new lamps switched off (4 of 6 samples slow), so the lamps are not the only cause; the cause of the jumps is not found. In the fast state the lamps take 0.5 to 0.9 ms;
+their range was reduced after these runs. Pictures: `docs/graphics3_before_after.jpg` (left before, right after). All 101 suites passed; the four that
+concern signs and light once more after the last change.
+
 ## Pending
 
 - A real recording of somebody getting into and out of a car: sitting down on a chair stands in for it (docs/ASSET_LIST.md, group 7)
