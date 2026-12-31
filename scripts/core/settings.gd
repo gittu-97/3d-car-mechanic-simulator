@@ -95,12 +95,23 @@ func _apply_audio() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master_volume, 0.0001)))
 
 
+## Not together with bounced light: with MSAA some graphics cards (seen on an RX 6600 XT) leave rows of the depth picture
+## empty, and SDFGI, which reads it, turns them into dark lines. SMAA then smooths the edges alone.
+func edge_smoothing() -> Viewport.MSAA:
+	if graphics == Graphics.LOW or (graphics == Graphics.HIGH and bounced_light):
+		return Viewport.MSAA_DISABLED
+	return Viewport.MSAA_2X
+
+
 ## Shadows and edge smoothing; the climate takes care of the rain and the shadow distance.
 func _apply_graphics() -> void:
 	Engine.max_fps = 0 if frame_limit >= 250.0 else int(frame_limit)
 	if vsync != _synced and DisplayServer.get_name() != "headless":
 		_synced = vsync
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	var msaa := edge_smoothing()
+	if get_viewport().msaa_3d != msaa:
+		get_viewport().msaa_3d = msaa
 	if graphics == _applied:
 		return
 	_applied = graphics
@@ -117,5 +128,4 @@ func _apply_graphics() -> void:
 	RenderingServer.environment_set_sdfgi_frames_to_converge(RenderingServer.ENV_SDFGI_CONVERGE_IN_25_FRAMES)
 	RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_8_FRAMES)
 	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_LOW, true)
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if graphics == Graphics.LOW else Viewport.MSAA_2X
 	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if graphics == Graphics.HIGH else Viewport.SCREEN_SPACE_AA_DISABLED  # MSAA leaves steps inside surfaces, such as window grids

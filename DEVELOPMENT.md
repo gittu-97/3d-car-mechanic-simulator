@@ -543,7 +543,7 @@ Pictures: `docs/graphics_before_after.jpg` (left before, right after).
 | Sun and sky light | Warm sun (stronger than before), cool light in the shade; neutral in the shut garage |
 | AgX tone mapping | Replaces ACES; bright things fade to white softly |
 | SSAO and SSIL | SSAO was there; SSIL is new, high graphics only |
-| SDFGI | Works, but is off until switched on under Esc > View. It costs about 1 to 2 ms per frame and up to 350 MB of video memory, and shaded streets get darker |
+| SDFGI | Works, but is off until switched on under Esc > View. It costs about 1 to 2 ms per frame and up to 350 MB of video memory, and shaded streets get darker. MSAA is off while it is on: the gaps in the depth picture described under "Daytime realism" turned into dark lines all over shaded places. SMAA smooths the edges alone then (`Settings.edge_smoothing()`) |
 | Fog and ground mist | Depth fog was there. New: drifting mist over lawns and the pond in the morning, at night and after rain (`mist.gdshader`), thin over roads and paths |
 | Outward leaf normals, wind | Leaves are lit as one round canopy; the gusts are moving noise and the same for trees and grass. Pictures of distant trees made again |
 | Bending grass | `meadow.gdshader`: vertex alpha is 0 at the root and 1 at the tip |

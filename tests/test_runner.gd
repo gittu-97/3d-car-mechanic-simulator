@@ -3394,9 +3394,12 @@ func _graphics_two() -> void:
 	check(sun.r > sun.b + 0.1 and sky.b > sky.r + 0.1, "warm sun %s, cool sky %s" % [sun, sky])
 	check(env.tonemap_mode == Environment.TONE_MAPPER_AGX and env.ssao_enabled and env.ssil_enabled and not env.sdfgi_enabled, "AgX, SSAO and SSIL are on, SDFGI waits for its switch")
 	Settings.bounced_light = true
-	Settings.changed.emit()
+	Settings.commit()
 	check(env.sdfgi_enabled and not climate.mirror_environment.sdfgi_enabled, "SDFGI can be switched on, mirrors go without")
+	check(get_viewport().msaa_3d == Viewport.MSAA_DISABLED, "never together with MSAA, which gives it dark lines")
 	Settings.bounced_light = false
+	Settings.commit()
+	check(get_viewport().msaa_3d == Viewport.MSAA_2X, "MSAA is back without it")
 	Settings.graphics = Settings.Graphics.MEDIUM
 	Settings.changed.emit()
 	check(not env.ssil_enabled and not climate._mist.visible, "medium graphics leave out SSIL and drifting mist")
