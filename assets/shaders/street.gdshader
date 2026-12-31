@@ -115,5 +115,5 @@ void fragment() {
 	}
 	ALBEDO = color;
 	ROUGHNESS = rough;
-	SPECULAR = mix(mix(0.5, 0.75, wet), 1.0, puddle);
+	SPECULAR = mix(mix(0.5, 0.6, wet), 0.5, puddle);  // water; its mirror grows at a flat angle
 }

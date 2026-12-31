@@ -114,6 +114,10 @@ func _ready() -> void:
 	mirror.name = "PlanarMirror"
 	mirror.world = self
 	add_child(mirror)
+	var probes := StreetProbes.new()
+	probes.name = "StreetProbes"
+	probes.climate = climate
+	add_child(probes)
 	var effects := Effects.new()
 	effects.name = "Effects"
 	add_child(effects)

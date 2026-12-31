@@ -86,8 +86,8 @@ static func _process_of(kind: StringName) -> ParticleProcessMaterial:
 			process.damping_max = 2.0
 			process.scale_min = 0.6
 			process.scale_max = 1.6
-			fade.set_color(0, Color(0.42, 0.39, 0.35, 0.12))
-			fade.set_color(1, Color(0.42, 0.39, 0.35, 0.0))
+			fade.set_color(0, Color(0.62, 0.56, 0.48, 0.3))
+			fade.set_color(1, Color(0.62, 0.56, 0.48, 0.0))
 	var ramp := GradientTexture1D.new()
 	ramp.gradient = fade
 	process.color_ramp = ramp
@@ -111,9 +111,7 @@ static func _mesh_of(kind: StringName) -> Mesh:
 			mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 		&"dust":
 			quad.size = Vector2.ONE * 0.8
-			mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-			mat.albedo_texture = puff()
-	quad.material = mat
+	quad.material = Surfaces.smoke(0.4, 0.3) if kind == &"dust" else mat
 	return quad
 
 

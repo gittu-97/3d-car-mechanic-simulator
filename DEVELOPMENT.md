@@ -581,6 +581,40 @@ new lamps switched off (4 of 6 samples slow), so the lamps are not the only caus
 their range was reduced after these runs. Pictures: `docs/graphics3_before_after.jpg` (left before, right after). All 101 suites passed; the four that
 concern signs and light once more after the last change.
 
+## Daytime realism: complete
+
+| Wish | In the game |
+|---|---|
+| Sky | `sky.gdshader` and `air.gd` work out Rayleigh and Mie scattering and ozone from the angle of the sun, the same in the shader and in GDScript, so sky, haze and sunlight always fit together. Two layers of clouds; thin parts glow around the sun |
+| Haze | `fog_aerial_perspective` 0.75: far houses take on the colour of the sky behind them |
+| Sun and shade | Sunlight is white light minus what the air takes away: warm by day, orange when low; bluish light from the sky. AgX and SSAO as before |
+| Shadows | High: 4 blended pictures of 4096 / 2 pixels up to 190 m (the first reaches 9 m); medium 2 pictures up to 90 m. Smaller biases |
+| Plants | `plant.gdshaderinc`, shared by leaves, bark, grass and imposters: light through leaves, trunk sway, branches, fluttering tips. Every plant has its own rhythm, hue and gloss |
+| Smoke and steam | `smoke.gdshader`: soft against walls, a lit and a shaded side, glow against the sun, dissolves from its thin places. Used for manholes, vents on roofs (new), cars and dust. Curl noise moves the steam |
+| Reflections | `street_probes.gd`: 10 reflection probes along Broadway and the avenue for paint and glass, redrawn one at a time when the light has changed by 0.4 hours (high only). Wet ground keeps the planar mirror. Water has the specular value of real water |
+
+Tried and left out:
+
+- **Contact shadows.** With MSAA the RX 6600 XT delivers a depth picture in which blocks of four rows are empty. Contact shadows became dashed lines.
+  Without MSAA they are fine, but leaves and wires need MSAA. `smoke.gdshader` works around the same gap by asking neighbouring rows.
+- **SSR.** About 1 ms per frame, and the planar mirror already shows wet streets better.
+- A healthy engine still blows no visible smoke, because smoke tells the player about a fault.
+
+An older flaw turned up: with a low sun, the soft shadow filter lost the shadows of houses standing in front of the shadow picture, and whole streets were lit through
+walls. `directional_shadow_pancake_size` 400 cured it, so narrow streets are now rightly in the shade in the morning and evening.
+
+Measured on 31 December, version before and this one in turn, two runs each, high: average of 18 views 113 and 115 before, 109 and 108 now; driving
+109 and 110 before, 129 and 125 now. Medium 140. Video memory 1743 before, 1754 MB now. Dusk and foggy morning ran at 57 to 59 in both runs of
+this version (before: 128 and 61, 138 and 136); rain on Broadway 86 and 55 (before 110 and 60).
+
+Those jumps between about 130 and 60 were there before. Part of the cause is known now: physics runs 120 times a second, so after one long frame three or four
+steps come at once; the graphics card waits and takes twice as long for the next picture, most likely because it lowers its clock; that frame is
+long again. `steady_pace.gd` allows at most two steps per frame, so the clock of the game waits for a moment instead, and gives a computer that stays under
+50 frames per second its full number of steps back. Without it this version averaged 80 and 88. It does not prevent every slow spell.
+During one, the game itself runs a little slower too (about 95 instead of 120 steps a second).
+
+Pictures: `docs/graphics4_before_after.jpg` (left before, right after).
+
 ## Pending
 
 - A real recording of somebody getting into and out of a car: sitting down on a chair stands in for it (docs/ASSET_LIST.md, group 7)

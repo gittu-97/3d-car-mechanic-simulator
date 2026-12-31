@@ -3185,6 +3185,7 @@ func suite_graphics() -> void:
 	check(spray == null or not spray._spray.emitting, "a parked car throws up no water")
 	await _graphics_two()
 	await _city_lights()
+	await _daytime()
 
 func _graphics_two() -> void:
 	var climate := main.world.climate
@@ -3280,6 +3281,55 @@ func _graphics_two() -> void:
 	main.pause_menu.view.close()
 	check(main.pause_menu.visible, "and back")
 	main.pause_menu.set_paused(false)
+
+
+## Fourth round: sky worked out from the sun, shadows in four pictures, living plants, vapour, mirrors for paint and glass.
+func _daytime() -> void:
+	var climate := main.world.climate
+	var light := climate._light
+	Settings.graphics = Settings.Graphics.HIGH
+	Settings.changed.emit()
+	climate.set_weather(Climate.Weather.CLEAR, true)
+	climate.set_hours(12.0)
+	await seconds(0.8)
+	var high := Vector3(0, 0.9, 0.43).normalized()
+	var up := Air.sky(Vector3.UP, high, 0.005)
+	var rim := Air.sky(Vector3(1, 0.05, 0).normalized(), high, 0.005)
+	check(up.z > up.x * 2.0 and rim.z / rim.x < up.z / up.x * 0.7, "the sky is blue above (%.1f times as blue as red) and paler at the horizon (%.1f)" % [up.z / up.x, rim.z / rim.x])
+	var noon := Air.passing(0.9, 0.0, 0.005)
+	var late := Air.passing(0.05, 0.0, 0.005)
+	check(noon.z / noon.x > 0.7 and late.z / late.x < 0.35, "sunlight is nearly white at noon (%.2f) and orange when low (%.2f)" % [noon.z / noon.x, late.z / late.x])
+	check(light.light_color.b < 1.0 and climate._env.ambient_light_color.b > climate._env.ambient_light_color.r, "warm sun, cool shade")
+	check(climate._env.fog_aerial_perspective > 0.5, "far houses take on the colour of the sky")
+	check(light.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS and light.directional_shadow_blend_splits and light.directional_shadow_max_distance > 150.0, "four blended shadow pictures up to %d m" % light.directional_shadow_max_distance)
+	check(light.directional_shadow_pancake_size > 200.0, "a low sun does not shine through houses")
+	for shader: String in ["foliage", "meadow", "imposter"]:
+		check("leaf_light(" in FileAccess.get_file_as_string("res://assets/shaders/%s.gdshader" % shader), "light comes through leaves: " + shader)
+	check(Surfaces.bark().shader.resource_path.ends_with("bark.gdshader"), "trunks sway")
+	var plumes := main.world.get_node("StreetLife").get_children().filter(func(node: Node) -> bool: return node is GPUParticles3D and node.process_material.turbulence_enabled)
+	check(main.world.city.vents.size() > 5 and plumes.size() > main.world.city.vents.size(), "%d plumes of steam, %d of them on roofs" % [plumes.size(), main.world.city.vents.size()])
+	check(main.world.city.vents.all(func(at: Vector3) -> bool: return at.y > 8.0), "the vents are up there")
+	var probes: StreetProbes = main.world.get_node("StreetProbes")
+	check(probes.visible and probes.probes.size() == 10 and probes.probes.all(func(probe: ReflectionProbe) -> bool: return probe.update_mode == ReflectionProbe.UPDATE_ONCE and not probe.reflection_mask & PlanarMirror.GROUND_LAYER), "%d mirrors for paint and glass, drawn only when needed" % probes.probes.size())
+	var pace := SteadyPace.new()
+	add_child(pace)
+	pace.set_process(false)
+	for i in 530:
+		pace.count(0.008)
+	check(Engine.max_physics_steps_per_frame == SteadyPace.FEW, "a hitch does not pile up physics steps")
+	for i in 220:
+		pace.count(0.04)
+	check(Engine.max_physics_steps_per_frame == SteadyPace.MANY, "but a slow computer keeps the game at full speed")
+	pace.free()
+	Engine.max_physics_steps_per_frame = SteadyPace.FEW
+	probes.renew(0)
+	check(absf(probes.drawn[0].x - climate.hours) < 0.01, "a mirror knows its hour")
+	Settings.graphics = Settings.Graphics.MEDIUM
+	Settings.changed.emit()
+	await seconds(0.1)
+	check(not probes.visible and light.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS and light.directional_shadow_max_distance < 100.0, "medium graphics save the mirrors and two shadow pictures")
+	Settings.graphics = Settings.Graphics.HIGH
+	Settings.changed.emit()
 
 
 func _city_lights() -> void:

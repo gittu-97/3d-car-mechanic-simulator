@@ -2,7 +2,8 @@ shader_type spatial;
 // Pictures of whole trees for the distance, all in one mesh. The atlas holds eight views of each kind side by
 // side (tests/bake/bake.gd). INSTANCE_CUSTOM = middle of the group the real tree belongs to, and
 // its kind plus turn: the picture takes over exactly where that group disappears.
-render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
+render_mode cull_disabled, specular_disabled;
+#include "res://assets/shaders/plant.gdshaderinc"
 
 uniform sampler2D pictures : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D relief : filter_linear_mipmap, repeat_disable;
@@ -55,5 +56,8 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(world, 0.0)).xyz);
 	ALBEDO = leaf.rgb * shade;
 	ROUGHNESS = 0.8;
-	BACKLIGHT = ALBEDO * 0.35;
+}
+
+void light() {
+	DIFFUSE_LIGHT += leaf_light(NORMAL, VIEW, LIGHT, LIGHT_COLOR, ATTENUATION, 0.55);  // like the real tree near by
 }

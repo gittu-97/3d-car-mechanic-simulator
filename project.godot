@@ -37,6 +37,19 @@ common/physics_interpolation=true
 
 [shader_globals]
 
+sun_way={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+sun_light={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+sky_shine={
+"type": "vec3",
+"value": Vector3(0.5, 0.5, 0.5)
+}
+
 ground_mask={
 "type": "sampler2D",
 "value": ""

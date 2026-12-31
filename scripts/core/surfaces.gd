@@ -97,6 +97,28 @@ static func foliage(surface: StringName, tint := Color.WHITE, sway := 0.03, vani
 	return mat
 
 
+## Bark that sways with the leaves of its tree.
+static func bark() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/bark.gdshader")
+	mat.set_shader_parameter(&"picture", picture(&"bark"))
+	mat.set_shader_parameter(&"bumps", picture(&"bark_n"))
+	mat.set_shader_parameter(&"noise", noise())
+	mat.set_shader_parameter(&"scale", 1.0 / SCALE[&"bark"])
+	return mat
+
+
+## Vapour, soot or dust for particles. `forward`: how much sunlight comes through it.
+static func smoke(forward := 1.0, soft := 0.6, erosion := 0.75) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/smoke.gdshader")
+	mat.set_shader_parameter(&"noise", noise())
+	mat.set_shader_parameter(&"forward", forward)
+	mat.set_shader_parameter(&"soft", soft)
+	mat.set_shader_parameter(&"erosion", erosion)
+	return mat
+
+
 static func ground() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://assets/shaders/ground.gdshader")

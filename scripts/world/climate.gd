@@ -18,6 +18,7 @@ const CHANGE_SECONDS := 40.0
 const SOAK_SECONDS := 60.0
 const DRY_SECONDS := 220.0
 const REFRESH := 0.5  ## seconds between updates of sky and light
+const SUNLIGHT := 13.5  ## brightness of the sun above the air, for the sky
 const SUN_LAYER := 128  ## render layer 8: cameras without it see neither the sun nor its costly shadows
 
 static var rain := 0.0  ## 0..1, what falls right now anywhere outside
@@ -75,6 +76,7 @@ func _build_sky() -> void:
 	_sky.shader = preload("res://scripts/world/sky.gdshader")
 	_sky.set_shader_parameter("cloud_light", preload("res://assets/sky/clouds_light.res"))
 	_sky.set_shader_parameter("cloud_shape", preload("res://assets/sky/clouds_shape.res"))
+	_sky.set_shader_parameter("wisps", Surfaces.noise())
 	var sky := Sky.new()
 	sky.sky_material = _sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
@@ -98,6 +100,8 @@ func _build_sky() -> void:
 	_env.ssao_light_affect = 0.15
 	_env.fog_enabled = true
 	_env.fog_sky_affect = 0.0
+	_env.fog_aerial_perspective = 0.75  # far houses fade into the piece of sky behind them, not into one colour
+	_env.fog_sun_scatter = 0.12
 	mirror_environment = _env.duplicate()
 	mirror_environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	mirror_environment.glow_enabled = false
@@ -136,7 +140,11 @@ func _build_sky() -> void:
 	_light.light_angular_distance = 0.5  # shadows get softer with the distance to what casts them
 	_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_light.directional_shadow_max_distance = 110.0
-	_light.directional_shadow_split_1 = 0.15
+	_light.directional_shadow_blend_splits = true  # no line on the road where one picture ends
+	_light.directional_shadow_fade_start = 0.85
+	_light.directional_shadow_pancake_size = 400.0  # houses in front of the picture keep their real distance; else the soft filter lost their shadows in the morning
+	_light.shadow_bias = 0.05
+	_light.shadow_normal_bias = 1.4
 	_light.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_light)
 
@@ -170,8 +178,13 @@ func _apply_graphics() -> void:
 	_env.ssil_enabled = Settings.graphics == Settings.Graphics.HIGH  # light thrown back by what is next to it
 	_env.sdfgi_enabled = Settings.bounced_light and Settings.graphics == Settings.Graphics.HIGH
 	_mist.visible = Settings.graphics == Settings.Graphics.HIGH
-	_light.directional_shadow_max_distance = 24.0 if _indoors else ([60.0, 90.0, 110.0][Settings.graphics] as float)
-	_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if _indoors else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# High: four pictures, the first for the 9 metres around the eye, the last so far that houses down the street have shadows
+	var far: float = [60.0, 90.0, 190.0][Settings.graphics]
+	_light.directional_shadow_max_distance = 24.0 if _indoors else far
+	_light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if _indoors else (DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if Settings.graphics == Settings.Graphics.HIGH else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
+	_light.directional_shadow_split_1 = 0.05 if Settings.graphics == Settings.Graphics.HIGH else 0.15
+	_light.directional_shadow_split_2 = 0.14
+	_light.directional_shadow_split_3 = 0.4
 	_light.light_angular_distance = 0.5 if Settings.graphics == Settings.Graphics.HIGH and not _indoors else 0.0
 	_env.volumetric_fog_enabled = Settings.graphics == Settings.Graphics.HIGH
 	blur.enabled = Settings.motion_blur and Settings.graphics == Settings.Graphics.HIGH
@@ -422,8 +435,12 @@ func _refresh() -> void:
 	var by_day := sun.y > -0.06
 	var source := sun if by_day else -sun
 	_light.basis = Basis.looking_at(-source, Vector3.UP if absf(source.y) < 0.99 else Vector3.RIGHT)
-	_light.light_color = Color(1.0, 0.92, 0.79).lerp(Color(1.0, 0.55, 0.28), dusk) if by_day else Color(0.6, 0.72, 1.0)
-	_light.light_energy = 2.1 * smoothstep(-0.03, 0.24, sun.y) * lerpf(1.0, 0.12, gloom) if by_day \
+	var aerosol := 0.004 + 0.012 * fog + 0.004 * clouds
+	# White light, minus what the air takes away: about 5600 K at noon, orange when it is low
+	var left := Air.passing(maxf(sun.y, 0.035), 0.0, aerosol)
+	left /= maxf(left.x, 0.001)
+	_light.light_color = Color(1.0, left.y, left.z).linear_to_srgb().lerp(Color(1.0, 0.62, 0.36), 0.35 * dusk) if by_day else Color(0.6, 0.72, 1.0)
+	_light.light_energy = 2.5 * smoothstep(-0.03, 0.28, sun.y) * lerpf(1.0, 0.12, gloom) if by_day \
 			else 0.2 * moonlit * lerpf(1.0, 0.15, gloom)
 
 	var top := Color(0.02, 0.03, 0.075).lerp(Color(0.2, 0.4, 0.72), daylight)
@@ -434,8 +451,22 @@ func _refresh() -> void:
 	horizon = horizon.lerp(gray, maxf(gloom * 0.85, fog * 0.9))
 	var bright := Color(0.05, 0.055, 0.075).lerp(Color(1.25, 1.2, 1.12), daylight).lerp(Color(1.3, 0.82, 0.58), dusk * 0.75) * lerpf(1.0, 0.55, gloom) * lerpf(0.4, 1.0, maxf(smoothstep(-0.1, 0.16, sun.y), moonlit))
 	var shaded := Color(0.02, 0.024, 0.036).lerp(Color(0.52, 0.58, 0.68), daylight).lerp(Color(0.34, 0.32, 0.44), dusk * 0.7).lerp(gray * 0.75, gloom)
-	_sky.set_shader_parameter("top_color", top)
-	_sky.set_shader_parameter("horizon_color", horizon)
+	# By day the shader works the sky out; the gradient keeps the night and gray weather
+	var clear := (1.0 - gloom * 0.85) * (1.0 - fog * 0.8) * smoothstep(-0.2, -0.08, sun.y)
+	var side := Vector3(sun.z, 0.0, -sun.x).normalized() if Vector2(sun.x, sun.z).length() > 0.01 else Vector3.RIGHT
+	var glow := Air.sky((side + Vector3(0, 0.03, 0)).normalized(), sun, aerosol) * SUNLIGHT * clear
+	var night_top := Color(0.02, 0.03, 0.075).lerp(gray * 0.8, gloom * 0.85)
+	var night_rim := Color(0.06, 0.075, 0.125).lerp(gray, maxf(gloom * 0.85, fog * 0.9))
+	var fade := smoothstep(-0.3, 0.05, sun.y)
+	night_top = night_top * lerpf(1.0, maxf(gloom, fog) , fade)
+	night_rim = night_rim * lerpf(1.0, maxf(gloom, fog), fade)
+	horizon = (night_rim.srgb_to_linear() + Color(glow.x, glow.y, glow.z)).linear_to_srgb()
+	horizon = Color(minf(horizon.r, 1.0), minf(horizon.g, 1.0), minf(horizon.b, 1.0))
+	_sky.set_shader_parameter("top_color", night_top)
+	_sky.set_shader_parameter("horizon_color", night_rim)
+	_sky.set_shader_parameter("sunlight", SUNLIGHT * clear)
+	_sky.set_shader_parameter("aerosol", aerosol)
+	_sky.set_shader_parameter("veil", 0.45 * (1.0 - gloom) * (1.0 - fog))
 	_sky.set_shader_parameter("ground_color", Color(0.02, 0.022, 0.02).lerp(Color(0.25, 0.27, 0.24), daylight))
 	_sky.set_shader_parameter("cloud_bright", Vector3(bright.r, bright.g, bright.b))
 	_sky.set_shader_parameter("cloud_dark", Vector3(shaded.r, shaded.g, shaded.b))
@@ -450,7 +481,7 @@ func _refresh() -> void:
 	if _indoors:  # lamps, not the sky
 		_env.ambient_light_color = Color(0.86, 0.85, 0.82)
 	# At night the lamps draw the picture: between them it may be dark
-	_env.ambient_light_energy = lerpf(0.6 if _indoors else 0.36, 0.82, smoothstep(0.0, 0.75, daylight)) * lerpf(1.0, 0.92, gloom)
+	_env.ambient_light_energy = lerpf(0.6 if _indoors else 0.34, 0.82 if _indoors else 0.86, smoothstep(0.0, 0.75, daylight)) * lerpf(1.0, 0.92, gloom)
 	_env.fog_light_color = horizon * lerpf(0.5, 1.0, daylight)  # haze over dark streets must not hide how dark they are
 	_env.fog_density = 0.0009 + 0.0035 * rain + 0.024 * fog * fog
 	_env.fog_sky_affect = 0.92 * fog + 0.3 * rain
@@ -468,6 +499,13 @@ func _refresh() -> void:
 	var tint := horizon.lerp(Color.WHITE, 0.25 * daylight)
 	_drop_material.albedo_color = Color(tint, 0.34)
 
+	# For smoke, which is not lit by the engine
+	var beam := _light.light_color.srgb_to_linear() * _light.light_energy * 0.42
+	var fill := _env.ambient_light_color.srgb_to_linear() * _env.ambient_light_energy * lerpf(0.42, 0.75, daylight)
+	RenderingServer.global_shader_parameter_set(&"sun_way", source)
+	RenderingServer.global_shader_parameter_set(&"sun_light", Vector3(beam.r, beam.g, beam.b))
+	RenderingServer.global_shader_parameter_set(&"sky_shine", Vector3(fill.r, fill.g, fill.b))
+
 	var wet := SurfaceMap.wetness
 	RenderingServer.global_shader_parameter_set(&"wetness", wet)
 	RenderingServer.global_shader_parameter_set(&"film_roughness", _asphalt_roughness())
@@ -482,7 +520,7 @@ func _refresh() -> void:
 
 ## Haze that beams of light show up in, and the look of the film for this hour.
 func _grade(daylight: float, dusk: float, gloom: float) -> void:
-	_env.volumetric_fog_density = lerpf(0.017, 0.0022, daylight) + 0.004 * dusk + 0.004 * rain + 0.003 * fog
+	_env.volumetric_fog_density = lerpf(0.017, 0.0016, daylight) + 0.004 * dusk + 0.004 * rain + 0.003 * fog
 	_env.volumetric_fog_albedo = Color(0.86, 0.88, 0.92)
 	_light.light_volumetric_fog_energy = 1.0 + 1.2 * dusk
 	_env.glow_intensity = lerpf(0.35, 0.5, darkness)

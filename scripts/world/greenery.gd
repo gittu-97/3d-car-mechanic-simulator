@@ -182,7 +182,7 @@ static func leafy_tree(detail: float) -> ArrayMesh:
 		_crown(leaves, middle, blob[1], int(blob[2] * detail), 0.95 / pow(detail, 0.42), rng, Vector3(0, 3.1, 0))
 	var mesh := leaves.mesh(Surfaces.foliage(&"leaves", Color(1.0, 1.0, 0.9), 0.02), true)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, trunk.mesh(null).surface_get_arrays(0), [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
-	mesh.surface_set_material(1, Surfaces.make(&"bark", Color.WHITE, false))
+	mesh.surface_set_material(1, Surfaces.bark())
 	return mesh
 
 
@@ -208,7 +208,7 @@ static func conifer_mesh() -> ArrayMesh:
 	var trunk := MeshBuilder.new()
 	trunk.lathe(PackedVector2Array([Vector2(0.2, 0), Vector2(0.14, 0.3), Vector2(0.03, 5.6)]), Vector3.ZERO, Vector3.UP, 7)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, trunk.mesh(null).surface_get_arrays(0), [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
-	mesh.surface_set_material(1, Surfaces.make(&"bark", Color.WHITE, false))
+	mesh.surface_set_material(1, Surfaces.bark())
 	return mesh
 
 

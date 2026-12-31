@@ -34,6 +34,7 @@ var _top_speed := 0.0
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
+	add_child(SteadyPace.new())
 	world = World.new()
 	world.name = "World"
 	add_child(world)

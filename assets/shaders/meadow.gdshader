@@ -1,7 +1,8 @@
 shader_type spatial;
 // Grass and flowers. Vertex alpha says how far a point bends: 0 at the root, which stays put, 1 at the tip.
 // With `carpet` the plants of one square repeat around the camera, so a few thousand cover the whole park.
-render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap, world_vertex_coords, alpha_to_coverage;
+render_mode cull_disabled, world_vertex_coords, alpha_to_coverage;
+#include "res://assets/shaders/plant.gdshaderinc"
 
 uniform sampler2D blades : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -13,6 +14,8 @@ uniform float strength = 0.16;  // metres a tip moves in a gust
 global uniform sampler2D ground_mask : filter_linear_mipmap, repeat_disable;
 
 varying vec3 shade;
+varying float gloss;
+varying float root_dark;
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
@@ -43,6 +46,12 @@ void vertex() {
 	vec3 lawn = mix(vec3(0.72, 0.82, 0.7), vec3(1.25, 1.12, 0.85), smoothstep(0.3, 0.7, broad * 0.6 + mid * 0.4));
 	float dry = smoothstep(0.02, 0.3, textureLod(ground_mask, root.xz / 880.0 + 0.5, 2.2).r);
 	shade = COLOR.rgb * (UV.x > 1.5 ? vec3(1.0) : mix(lawn, vec3(1.25, 1.05, 0.62), dry * 0.7)) * mix(0.6, 1.12, COLOR.a);
+	float own = plant_hash(root);
+	if (UV.x < 1.5) {
+		shade *= mix(vec3(1.16, 1.03, 0.7), vec3(0.86, 0.97, 1.02), own);  // every tuft has its own green
+	}
+	gloss = 0.55 + 0.35 * fract(own * 9.0);
+	root_dark = mix(0.4, 1.0, COLOR.a);
 }
 
 void fragment() {
@@ -58,9 +67,16 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(blades, 0));
-	ROUGHNESS = 0.85;
-	BACKLIGHT = ALBEDO * 0.4;
+	ROUGHNESS = gloss;
+	SPECULAR = 0.2;
+	AO = root_dark;
+	AO_LIGHT_AFFECT = 0.25;
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;  // both sides are lit like the lawn they stand on
 	}
+}
+
+void light() {
+	DIFFUSE_LIGHT += leaf_light(NORMAL, VIEW, LIGHT, LIGHT_COLOR, ATTENUATION, 0.5);
+	SPECULAR_LIGHT += LIGHT_COLOR * leaf_glint(NORMAL, VIEW, LIGHT, ATTENUATION, ROUGHNESS) / PI;
 }

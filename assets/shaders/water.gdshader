@@ -17,7 +17,7 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 0.55;
 	ALBEDO = vec3(0.02, 0.045, 0.05);
 	ROUGHNESS = 0.12;
-	SPECULAR = 0.6;
+	SPECULAR = 0.36;  // water throws back 2 % of light from above, nearly all of it at a flat angle
 	if (mirrors * mirror_power > 0.01) {
 		vec2 shift = (a.xy + b.xy - 1.0) * vec2(0.05, 0.09);
 		RADIANCE = vec4(min(textureLod(mirror_picture, vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + shift, 0.0).rgb, vec3(8.0)), mirrors * mirror_power);

@@ -12,9 +12,9 @@ var _dirt_from := SurfaceMap.Kind.ASPHALT
 
 
 func _ready() -> void:
-	_steam = _emitter(Color(0.95, 0.95, 0.95, 0.3), 1.6, 40)
+	_steam = _emitter(Color(0.95, 0.95, 0.95, 0.42), 1.6, 40)
 	_steam.local_coords = true  # stays over the hood instead of blowing through the cabin
-	_smoke = _emitter(Color(0.5, 0.55, 0.65, 0.16), 1.2, 30)
+	_smoke = _emitter(Color(0.4, 0.44, 0.52, 0.34), 1.2, 30)
 	_smoke.scale_amount_min = 0.25
 	_smoke.scale_amount_max = 0.6
 	_smoke.direction = Vector3(0, 0.2, 1)
@@ -23,11 +23,11 @@ func _ready() -> void:
 	_dirt.direction = Vector3(0, 0.55, 1)
 	_dirt.spread = 28.0
 	_dirt.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_tire_smoke = _emitter(Color(0.75, 0.75, 0.77, 0.1), 0.9, 40)
+	_tire_smoke = _emitter(Color(0.85, 0.85, 0.87, 0.22), 0.9, 40)
 	_tire_smoke.lifetime = 1.4
 	_tire_smoke.scale_amount_max = 1.8
 	_tire_smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_spray = _emitter(Color(0.62, 0.66, 0.72, 0.055), 2.2, 44)
+	_spray = _emitter(Color(0.85, 0.88, 0.92, 0.12), 2.2, 44)
 	_spray.lifetime = 0.55
 	_spray.direction = Vector3(0, 0.5, 1)
 	_spray.spread = 24.0
@@ -55,6 +55,7 @@ func _emitter(color: Color, speed: float, amount: int) -> CPUParticles3D:
 	node.gravity = Vector3(0, 0.7, 0)
 	node.initial_velocity_min = speed * 0.6
 	node.initial_velocity_max = speed
+	node.angle_max = 360.0
 	node.scale_amount_min = 0.5
 	node.scale_amount_max = 1.1
 	var growth := Curve.new()
@@ -67,13 +68,7 @@ func _emitter(color: Color, speed: float, amount: int) -> CPUParticles3D:
 	node.color_ramp = fade
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * 0.9
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.albedo_texture = Effects.puff()
-	quad.material = mat
+	quad.material = Surfaces.smoke(1.0 if color.r > 0.9 else 0.4, 0.35)
 	node.mesh = quad
 	add_child(node)
 	return node
